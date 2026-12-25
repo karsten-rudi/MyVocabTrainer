@@ -3,7 +3,8 @@
 ## Overview
 
 One HTML file without runtime dependencies. `build.mjs` embeds the Greek word list into
-`src/template.html` and writes `MyVocabTrainer.html`, which is the only file a user needs.
+`src/template.html` and writes the same app twice: `MyVocabTrainer.html` to open locally, and `site/`
+for web hosting, which adds what a phone needs to install it and use it offline.
 
 | Part | Responsibility |
 |---|---|
@@ -11,6 +12,7 @@ One HTML file without runtime dependencies. `build.mjs` embeds the Greek word li
 | `src/template.html`, `<script id="core">` | `Core`: all rules as functions without DOM or storage (comparison, import, Leitner, rounds, statistics, state cleaning, backup, voice ranking, interface texts). |
 | `src/template.html`, `<script id="app">` | Rendering, `localStorage`, speech, sound. Contains no learning rules. |
 | `src/template.html`, `<script id="seed">` | Placeholder for the Greek list. |
+| `src/hosted/` | Only for `site/`: extra head tags, manifest, icons (rendered from `icon.svg`) and service worker. |
 | `data/greek.json` | Cleaned seed list. `data/greek.duolingo-export.json` is the untouched original. |
 | `test/*.test.mjs` | `node --test`. `load-core.mjs` extracts the script blocks from the built file, so the tests run what ships. |
 
@@ -39,6 +41,16 @@ One HTML file without runtime dependencies. `build.mjs` embeds the Greek word li
 - A backup is `{ app, formatVersion, exportDate, state }`. Raise `FORMAT_VERSION` when the state shape
   changes incompatibly, and add a conversion for the old version.
 
+## Hosting and deployment
+
+- `.github/workflows/pages.yml` runs the tests, builds `site/` and publishes it to GitHub Pages on every
+  push to `main`. `site/` is generated and not committed.
+- `sw.js` stores all files under a version derived from their content and answers from that copy. A new
+  release is loaded in the background and appears at the next start.
+- All paths are relative, because Pages serves the app under `/MyVocabTrainer/`.
+- `localStorage` belongs to the origin `karsten-rudi.github.io`, which all Pages projects of the account
+  share; keys and caches therefore carry a `myvocabtrainer` prefix.
+
 ## Decisions
 
 - **Quiz and pairs never show two words sharing a meaning** (e.g. the three forms of "red"), because
@@ -55,4 +67,8 @@ One HTML file without runtime dependencies. `build.mjs` embeds the Greek word li
 ## Environment limits
 
 - Storage for local files is up to the browser. If writing fails, the app shows a permanent warning.
-- iOS does not run scripts in the file preview; the app needs to be hosted there.
+- iOS does not run scripts in the file preview, which is why the web version exists.
+- Safari can delete website data after 7 days of Safari use without a visit. Installed apps count their
+  own days of use, so the README tells users to install first.
+- On touch devices a backup is exported through the share sheet when the browser can share the file,
+  otherwise as a download.

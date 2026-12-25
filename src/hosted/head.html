@@ -1,0 +1,10 @@
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#061430">
+<meta name="apple-mobile-web-app-title" content="Vocab">
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+// Asks the browser not to evict the progress; only as an installed app, where no prompt appears.
+if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.();
+</script>

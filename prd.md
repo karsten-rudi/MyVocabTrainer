@@ -13,7 +13,7 @@ from Duolingo (first Greek, later French and others) through several practice mo
 pronunciation, and Leitner-box based progress tracking.
 
 ### 1.2. Non-goals
-Multiuser capabilities are not intended
+Multiuser capabilities are not intended (each person uses the app on their own device, with separate words and progress)
 Running in parallel across multiple devices with sync between is not wanted
 
 ## 2. Users and context
@@ -26,7 +26,8 @@ Running in parallel across multiple devices with sync between is not wanted
 
 | Topic | Decision |
 |---|---|
-| Distribution | One self-contained `MyVocabTrainer.html` (all CSS, JS and seed data inlined). Copied to a device and opened locally. |
+| Web version | The same app on GitHub Pages, installable on the iPhone and Android home screen, works offline after the first start. |
+| Distribution | One self-contained `MyVocabTrainer.html` (all CSS, JS and seed data inlined). For opening locally on a desktop; iPhones cannot open local HTML files. |
 | Network | Works fully offline. No CDN fonts or scripts - system font stack only. Speech may use online voices where the browser provides them (e.g. Edge "Natural" voices). |
 | Storage | Browser `localStorage`, per device and per browser. |
 | Cross-device | Manual: export a backup JSON file, import it on another device. No sync server. |
@@ -189,7 +190,7 @@ Web Speech API (`speechSynthesis`) only - free, no API keys.
 
 ## 13. Non-functional requirements
 
-- Single file, works from `file://` on Android and iOS and on desktop.
+- Single file works from `file://` on desktop; phones use the web version.
 - Starts in under 1 second with ~1,000 words per course; storage stays well within `localStorage`
   limits for several courses of a few thousand words.
 - No data leaves the device (except text sent to an online voice by the browser itself, e.g. Edge
@@ -202,7 +203,7 @@ Web Speech API (`speechSynthesis`) only - free, no API keys.
 - Paid / API-key cloud speech (Azure, Google Cloud).
 - Speech recognition (pronunciation scoring).
 - Grammar data (genders, articles, conjugation tables) beyond what the import contains.
-- App-store packaging, PWA installation.
+- App-store packaging.
 
 ## 15. Greek seed cleanup
 

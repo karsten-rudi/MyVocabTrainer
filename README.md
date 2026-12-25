@@ -5,17 +5,21 @@ pairs, dictation, dictionary and Leitner-box progress, with spoken pronunciation
 
 ## Use it
 
-Open `MyVocabTrainer.html` in a browser. No server, no install, no account.
+Web version: https://karsten-rudi.github.io/MyVocabTrainer/
 
 | Device | How |
 |---|---|
-| Windows | Double-click the file. Microsoft Edge has the best Greek voices (needs internet for them). |
-| Android | Copy the file to the phone and open it with a browser. Install the Greek voice in the Google Text-to-speech settings. Not yet tested on a real phone. |
-| iPhone/iPad | The Files preview does not run the app, and Safari reportedly cannot open local HTML files. It needs a web address (hosting) or a third-party HTML viewer app. |
+| iPhone/iPad | Open the address in Safari, then Share - Add to Home Screen. Start the app from its icon. |
+| Android | Open the address in Chrome, then menu - Add to Home screen - Install. |
+| Windows | Open the address, or double-click `MyVocabTrainer.html`. Microsoft Edge has the best Greek voices (they need internet). |
 
-Progress is stored in the browser that opened the file. If the file is moved or opened in another
-browser, use **Manage - Backup** to carry the progress over. The app warns if the browser does not
-save data at all.
+- **Install first, then learn.** On the iPhone the installed app has its own storage, so progress made
+  in Safari does not appear in it. Safari may also delete the data of websites that are not used.
+- After the first start the app works offline. A new version is loaded in the background and shown at
+  the next start.
+- Every device has its own words and progress; nothing is uploaded. Use **Manage - Backup** to save the
+  progress or move it to another device.
+- Without a Greek voice the app shows how to install one.
 
 ## Update the vocabulary
 
@@ -37,7 +41,8 @@ Another language: **Manage - Add a language**, then import its list.
 Needs Node only, no packages.
 
 - `npm test` - builds the file and runs the unit tests
-- `npm run build` - builds `MyVocabTrainer.html` from `src/template.html` and `data/greek.json`
+- `npm run build` - builds `MyVocabTrainer.html` and the web version in `site/`
+- A push to `main` tests, builds and publishes the web version (GitHub Actions)
 
 See [docs/architecture.md](docs/architecture.md) for the design and [prd.md](prd.md) for the
 requirements.

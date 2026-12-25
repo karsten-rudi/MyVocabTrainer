@@ -1743,9 +1743,19 @@ const Core = (() => {
 
   function backupSection() {
     const status = h('div', { role: 'status' });
-    const download = () => {
-      const url = URL.createObjectURL(new Blob([Core.makeBackup(state, new Date())], { type: 'application/json' }));
-      const link = h('a', { href: url, download: `vocab-backup-${today()}.json` });
+    const download = async () => {
+      const file = new File([Core.makeBackup(state, new Date())], `vocab-backup-${today()}.json`, { type: 'application/json' });
+      // Apps on the iPhone home screen have no download list; the share sheet offers "Save to Files".
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+        }
+      }
+      const url = URL.createObjectURL(file);
+      const link = h('a', { href: url, download: file.name });
       document.body.append(link);
       link.click();
       link.remove();

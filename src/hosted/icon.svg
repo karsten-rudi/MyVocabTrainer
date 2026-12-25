@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: two flip cards. The PNG sizes next to it are rendered from this file. -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fd0"/><stop offset="1" stop-color="#0a1d45"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <rect x="200" y="112" width="190" height="250" rx="26" fill="#8fc0ff" transform="rotate(10 295 237)"/>
+  <rect x="128" y="138" width="200" height="262" rx="26" fill="#fff"/>
+  <path d="M278 214c-14 62-36 110-70 110-28 0-42-24-42-55s16-56 43-56c36 0 42 111 78 111" fill="none" stroke="#1f6feb" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
