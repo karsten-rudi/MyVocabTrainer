@@ -1,0 +1,11 @@
+{
+  "name": "myvocabtrainer",
+  "version": "1.0.0",
+  "description": "Single-file offline vocabulary trainer with Leitner boxes and speech output",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test \"test/**/*.test.mjs\""
+  }
+}

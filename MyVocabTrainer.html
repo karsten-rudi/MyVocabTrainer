@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<!--
+  MyVocabTrainer: single-file, offline vocabulary trainer (cards, quiz, pairs, dictation) with
+  Leitner boxes and speech output. Edit src/template.html; MyVocabTrainer.html is generated from
+  it by "node build.mjs". See docs/architecture.md.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MyVocabTrainer</title>
+<style>
+:root {
+  --bg1: #12386e; --bg2: #061430; --accent: #1f6feb; --glow: #8fc0ff;
+  --glass: rgba(255, 255, 255, .09); --glass-line: rgba(255, 255, 255, .2);
+  --light: #f4f7fb; --light-2: #c6d2e2;
+  --surface: #fff; --surface-2: #f1f4f8; --line: #d6dde6; --ink: #182230; --ink-2: #566273;
+  --good: #0f8a50; --good-ink: #065f46; --good-bg: #d8f5e6;
+  --bad: #cf3341; --bad-ink: #991b1b; --bad-bg: #fde5e5;
+  --warn-ink: #7a4f00; --warn-bg: #fff1cf;
+  --series-1: #2a78d6; --series-2: #eb6834;
+  --r-xl: 24px; --r-md: 12px; --shadow: 0 20px 40px -16px rgba(0, 0, 0, .55);
+}
+[data-theme="indigo"] { --bg1: #1d2a63; --bg2: #0b0e2b; --accent: #cf2e45; --glow: #ffa3ad; }
+[data-theme="green"] { --bg1: #14533d; --bg2: #071c14; --accent: #16794f; --glow: #8fe0b8; }
+[data-theme="crimson"] { --bg1: #6e1420; --bg2: #26060b; --accent: #b3243a; --glow: #ffb3a8; }
+[data-theme="amber"] { --bg1: #4f3d12; --bg2: #17120a; --accent: #946000; --glow: #ffd27a; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg2); }
+body {
+  min-height: 100vh; color: var(--light); font-size: 16px; line-height: 1.45;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  background: radial-gradient(circle at top center, var(--bg1) 0%, var(--bg2) 75%) no-repeat fixed var(--bg2);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+.panel :focus-visible, .face :focus-visible, .tile:focus-visible { outline-color: var(--accent); }
+svg.icon { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+header { background: rgba(0, 0, 0, .28); border-bottom: 1px solid var(--glass-line); padding: calc(10px + env(safe-area-inset-top)) 16px 12px; }
+.head { max-width: 920px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+.head h1 { font-size: 1.15rem; margin-right: auto; color: var(--glow); }
+.head select { min-width: 0; max-width: 150px; }
+.pill, .head select, .icon-btn {
+  min-height: 44px; border-radius: 999px; border: 1px solid var(--glass-line); background-color: var(--glass);
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 700; color: var(--light);
+}
+.head select option { color: var(--ink); background: var(--surface); }
+.pill svg { color: var(--glow); }
+.icon-btn { width: 44px; justify-content: center; padding: 0; }
+.progress { max-width: 920px; margin: 10px auto 0; }
+.progress p { display: flex; justify-content: space-between; font-size: .85rem; color: var(--light-2); margin-bottom: 4px; }
+.track { height: 9px; border-radius: 9px; background: var(--glass); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--accent), var(--glow)); transition: width .5s; }
+
+nav { max-width: 920px; margin: 14px auto 0; padding: 0 16px; display: flex; gap: 8px; justify-content: center; }
+nav button {
+  display: flex; align-items: center; gap: 7px; padding: 10px 13px; border-radius: var(--r-md); min-height: 44px;
+  background: var(--glass); border: 1px solid var(--glass-line); font-weight: 600; font-size: .93rem;
+}
+nav button[aria-current="page"] { background: var(--accent); border-color: var(--glow); color: #fff; }
+
+main { max-width: 760px; margin: 0 auto; padding: 16px 16px 40px; display: grid; gap: 14px; }
+.banner { max-width: 728px; margin: 14px auto 0; width: calc(100% - 32px); background: var(--warn-bg); color: var(--warn-ink); border-radius: var(--r-md); padding: 12px 14px; }
+.banner ul { margin: 6px 0 0 18px; }
+.banner summary { cursor: pointer; margin-top: 6px; font-weight: 600; min-height: 28px; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar select { min-height: 44px; padding: 0 10px; border-radius: var(--r-md); background-color: var(--glass); border: 1px solid var(--glass-line); color: var(--light); max-width: 100%; }
+.bar select option { color: var(--ink); background: var(--surface); }
+.bar .count { margin-left: auto; font-weight: 700; color: var(--light-2); }
+
+.panel { background: var(--surface); color: var(--ink); border-radius: var(--r-xl); padding: 22px; box-shadow: var(--shadow); border: 2px solid var(--glow); display: grid; gap: 14px; }
+.panel h2 { font-size: 1.15rem; }
+.panel p.note { color: var(--ink-2); font-size: .93rem; }
+.center { text-align: center; justify-items: center; }
+
+.btn { min-height: 46px; padding: 10px 18px; border-radius: var(--r-md); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid transparent; }
+.btn.main { background: var(--accent); color: #fff; }
+.btn.good { background: var(--good); color: #fff; }
+.btn.bad { background: var(--bad); color: #fff; }
+.btn.plain { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+.btn.glass { background: var(--glass); color: var(--light); border-color: var(--glass-line); }
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.row.even > * { flex: 1 1 0; }
+.row.mid { justify-content: center; }
+
+.flip { position: relative; width: 100%; max-width: 480px; height: 320px; margin: 4px auto; perspective: 1200px; touch-action: pan-y; }
+.flipper { position: absolute; inset: 0; cursor: pointer; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3, 1.3, .6, 1); border-radius: var(--r-xl); }
+.flip.turned .flipper { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: var(--surface); color: var(--ink); border: 3px solid var(--glow); border-radius: var(--r-xl);
+  box-shadow: var(--shadow); padding: 18px 18px 78px; display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+.face.back { transform: rotateY(180deg); }
+.face strong { margin: auto 0; font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; }
+.face strong.long { font-size: 1.45rem; }
+.tag { font-size: .78rem; font-weight: 700; letter-spacing: .04em; background: var(--surface-2); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.tag.right { background: var(--good-bg); color: var(--good-ink); }
+.tag.wrong { background: var(--bad-bg); color: var(--bad-ink); }
+.tag.almost { background: var(--warn-bg); color: var(--warn-ink); }
+.flip .speak { position: absolute; left: 0; right: 0; bottom: 18px; justify-content: center; }
+
+.prompt { font-size: 1.8rem; font-weight: 800; text-align: center; overflow-wrap: anywhere; line-height: 1.25; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.option { min-height: 58px; padding: 10px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 2px solid var(--line); font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+.option:hover:not(:disabled) { border-color: var(--accent); }
+.option.right { background: var(--good-bg); border-color: var(--good); color: var(--good-ink); }
+.option.wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad-ink); }
+.timer { height: 7px; border-radius: 7px; background: var(--surface-2); overflow: hidden; }
+.timer i { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: shrink 12s linear forwards; }
+@keyframes shrink { to { transform: scaleX(0); } }
+.feedback { border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.feedback b { display: block; font-size: 1.15rem; overflow-wrap: anywhere; }
+.feedback.right { background: var(--good-bg); color: var(--good-ink); }
+.feedback.wrong { background: var(--bad-bg); color: var(--bad-ink); }
+.feedback.almost { background: var(--warn-bg); color: var(--warn-ink); }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.tile { min-height: 92px; padding: 8px; border-radius: var(--r-md); background: var(--surface); color: var(--ink); border: 2px solid var(--glow); font-weight: 700; overflow-wrap: anywhere; hyphens: auto; font-size: .95rem; }
+.tile.word { background: #eaf2ff; }
+.tile.long { font-size: .74rem !important; }
+.tile.picked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
+.tile.found { background: var(--good-bg); color: var(--good-ink); border-color: var(--good); }
+.tile.shake { background: var(--bad-bg); border-color: var(--bad); animation: shake .4s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+input[type="text"], input[type="search"], input[type="number"], .panel select, textarea {
+  width: 100%; min-height: 46px; padding: 8px 12px; border: 2px solid var(--line); border-radius: var(--r-md); background-color: var(--surface); color: var(--ink);
+}
+textarea { min-height: 90px; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px; }
+input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.answer { font-size: 1.35rem !important; text-align: center; font-weight: 700; }
+.keys { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+.keys button { min-width: 38px; min-height: 42px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: 1.1rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.keys button.wide { padding: 0 16px; font-size: .9rem; }
+.field { display: grid; gap: 5px; font-weight: 600; font-size: .93rem; }
+.check { display: flex; gap: 10px; align-items: center; font-weight: 600; min-height: 44px; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.words { list-style: none; display: grid; }
+.words li { display: flex; align-items: center; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.words .text { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
+.words .text b { display: block; }
+.words .text span { color: var(--ink-2); font-size: .93rem; }
+.words .tool { width: 40px; height: 44px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); }
+.words .tool:hover { background: var(--surface-2); }
+.words form { display: flex; gap: 8px; flex: 1 1 100%; flex-wrap: wrap; }
+.words form input { flex: 1 1 180px; width: auto; }
+.meters { display: grid; gap: 4px; }
+.meter { display: flex; gap: 2px; }
+.meter i { width: 8px; height: 7px; border-radius: 2px; background: var(--line); }
+.meter i.on { background: var(--accent); }
+.meter.full i { background: var(--good); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--surface-2); border-radius: var(--r-md); padding: 12px 14px; }
+.stat b { display: block; font-size: 1.6rem; line-height: 1.2; }
+.stat span, .stat small { color: var(--ink-2); font-size: .88rem; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.hbar { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; font-size: .88rem; margin-top: 7px; }
+.hbar div { display: flex; align-items: center; gap: 6px; }
+.hbar i { height: 16px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 1px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.week .day { display: grid; gap: 4px; text-align: center; font-size: .8rem; color: var(--ink-2); }
+.week .cols { height: 120px; display: flex; gap: 2px; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
+.week .cols span { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; width: 40%; max-width: 22px; color: var(--ink); font-size: .75rem; }
+.week .cols i { display: block; border-radius: 4px 4px 0 0; }
+.s1 { background: var(--series-1); } .s2 { background: var(--series-2); }
+.legend { display: flex; gap: 16px; font-size: .88rem; color: var(--ink-2); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; }
+
+#toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  background: #0d1420; color: #fff; border: 1px solid var(--glow); padding: 12px 18px; border-radius: var(--r-md); font-weight: 600;
+  transition: opacity .25s, transform .25s; z-index: 20; max-width: calc(100vw - 32px); width: max-content;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 800px) {
+  body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .head select { margin-right: auto; }
+  main { padding: 12px 12px 24px; }
+  nav {
+    position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; margin: 0; gap: 0; max-width: none;
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); background: var(--bg2); border-top: 1px solid var(--glass-line);
+  }
+  nav button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 0; font-size: .64rem; background: none; border: 0; min-height: 54px; justify-content: center; }
+  nav button svg { width: 22px; height: 22px; }
+  .panel { padding: 16px; border-radius: 18px; }
+  .flip { height: 290px; }
+  .tiles { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile { min-height: 84px; font-size: .88rem; }
+  .charts, .fields { grid-template-columns: 1fr; }
+  #toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) { .options { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .tile.shake { animation: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="head" id="head"></div>
+  <div class="progress" id="progress"></div>
+</header>
+<nav id="nav"></nav>
+<div id="banners" aria-live="polite"></div>
+<main id="view"></main>
+<div id="toast" role="status"></div>
+
+<script id="seed" type="application/json">[{"word":"Χοσέ","translation":"José"},{"word":"άλογα","translation":"horses, horse meat"},{"word":"άλογο","translation":"horse"},{"word":"άνοιξη","translation":"spring, springtime"},{"word":"άντρα","translation":"man, husband"},{"word":"άντρας","translation":"man"},{"word":"άντρες","translation":"men, husbands"},{"word":"άπειρο","translation":"infinity, infinite"},{"word":"άσπρο","translation":"white"},{"word":"άσπρος","translation":"white"},{"word":"άσχημος","translation":"terrible, ugly, nasty"},{"word":"ένα","translation":"a, an, one"},{"word":"ένας","translation":"a, an, one"},{"word":"έντεκα","translation":"eleven"},{"word":"έντομο","translation":"insect, bug"},{"word":"έξι","translation":"six"},{"word":"έξω","translation":"out"},{"word":"έχει","translation":"has"},{"word":"έχεις","translation":"you have"},{"word":"έχετε","translation":"you have (plural/formal)"},{"word":"έχουμε","translation":"we have"},{"word":"έχουν","translation":"they have"},{"word":"έχω","translation":"I have"},{"word":"ήλιος","translation":"sun"},{"word":"αέρας","translation":"wind, air"},{"word":"αβοκάντο","translation":"avocado"},{"word":"αγαπάω","translation":"I love"},{"word":"αγγίζω","translation":"I touch"},{"word":"αγγλικά","translation":"English"},{"word":"αγγούρι","translation":"cucumber"},{"word":"αγοράζω","translation":"I buy"},{"word":"αγοριού","translation":"boy's, of the boy"},{"word":"αγρότης","translation":"farmer"},{"word":"αγόρι","translation":"boy"},{"word":"αγόρια","translation":"boys, sons, boyfriends"},{"word":"αδέλφια","translation":"siblings, brothers, brother and sister"},{"word":"αδελφή","translation":"sister"},{"word":"αδελφός","translation":"brother"},{"word":"αδύναμος","translation":"weak, powerless"},{"word":"αδύνατος","translation":"thin"},{"word":"αετός","translation":"eagle"},{"word":"αθήνα","translation":"Athens"},{"word":"αιώνας","translation":"century"},{"word":"ακούει","translation":"listens to, hears"},{"word":"ακούω","translation":"I listen, I hear"},{"word":"ακριβός","translation":"expensive, pricey, costly"},{"word":"αλάτι","translation":"salt"},{"word":"αλεπού","translation":"fox"},{"word":"αμερική","translation":"America"},{"word":"αν","translation":"if"},{"word":"ανάμεσα","translation":"among, between, amidst"},{"word":"ανοιχτός","translation":"open, light"},{"word":"αντί","translation":"instead"},{"word":"αντίο","translation":"goodbye"},{"word":"αντρών","translation":"men's, of the men"},{"word":"αξιωματικός","translation":"officer"},{"word":"απάντηση","translation":"answer, response, reply"},{"word":"απαγορεύω","translation":"I forbid, I prohibit"},{"word":"απαραίτητος","translation":"necessary, essential"},{"word":"απρίλιος","translation":"April"},{"word":"από","translation":"from"},{"word":"απόγευμα","translation":"afternoon, evening"},{"word":"απόψε","translation":"tonight"},{"word":"αράχνη","translation":"spider"},{"word":"αράχνης","translation":"spider's, of the spider"},{"word":"αρέσει","translation":"likes, is liked"},{"word":"αρέσω","translation":"I am liked"},{"word":"αριθμός","translation":"number, figure, numeral"},{"word":"αριστερός","translation":"left, leftist"},{"word":"αρκούδα","translation":"bear"},{"word":"αρχή","translation":"start, origin, beginning"},{"word":"αρχιτέκτονας","translation":"architect"},{"word":"ασία","translation":"Asia"},{"word":"ασπρόμαυρος","translation":"black and white"},{"word":"αστυνομία","translation":"police, police force, police department"},{"word":"αστυνομικός","translation":"policeman, policewoman"},{"word":"αυγά","translation":"eggs"},{"word":"αυγό","translation":"egg"},{"word":"αυστραλία","translation":"Australia"},{"word":"αυτά","translation":"these, they"},{"word":"αυτές","translation":"these, they"},{"word":"αυτή","translation":"she, this"},{"word":"αυτί","translation":"ear"},{"word":"αυτοί","translation":"these, they"},{"word":"αυτού","translation":"of this, his"},{"word":"αυτό","translation":"it"},{"word":"αυτόν","translation":"him, this"},{"word":"αυτός","translation":"he"},{"word":"αυτός κάνει","translation":"he does, he makes"},{"word":"αυτός ο","translation":"this"},{"word":"αφήνω","translation":"I leave, I let"},{"word":"αφεντικό","translation":"manager, supervisor, master"},{"word":"αχλάδι","translation":"pear"},{"word":"αύγουστος","translation":"August"},{"word":"αύριο","translation":"tomorrow"},{"word":"βάζο","translation":"vase"},{"word":"βάζω","translation":"I put, I set"},{"word":"βίντεο","translation":"video, videos"},{"word":"βασικός","translation":"main, basic"},{"word":"βιβλία","translation":"books"},{"word":"βιβλίο","translation":"book"},{"word":"βιβλίου","translation":"book's, of the book"},{"word":"βλέπω","translation":"I watch, I see"},{"word":"βοδινό","translation":"beef"},{"word":"βοηθώ","translation":"I help, I assist"},{"word":"βράδυ","translation":"night, evening"},{"word":"βρέχει","translation":"it rains, it is raining"},{"word":"βρίσκω","translation":"I find"},{"word":"βρώμικος","translation":"dirty"},{"word":"γάλα","translation":"milk"},{"word":"γάμος","translation":"marriage, wedding"},{"word":"γάντι","translation":"glove"},{"word":"γάντια","translation":"gloves"},{"word":"γάτα","translation":"cat"},{"word":"γάτες","translation":"cats"},{"word":"γέννηση","translation":"birth"},{"word":"γαλάζια","translation":"azure, light blue"},{"word":"γαλάζιο","translation":"light blue, azure"},{"word":"γαλάζιος","translation":"light blue"},{"word":"γεια","translation":"hello"},{"word":"γεια σας","translation":"hello, goodbye"},{"word":"γεια σου","translation":"hello, hi"},{"word":"γενιά","translation":"generation"},{"word":"γενικός","translation":"general"},{"word":"γεύμα","translation":"meal, lunch, dinner"},{"word":"γεύματος","translation":"of the meal"},{"word":"για","translation":"for"},{"word":"γιαγιά","translation":"grandmother, grandma"},{"word":"γιατί","translation":"why"},{"word":"γιατρός","translation":"medic, physician, doctor"},{"word":"γιος","translation":"son"},{"word":"γκρι","translation":"grey"},{"word":"γλυκά","translation":"sweets, sweet"},{"word":"γονιός","translation":"parent"},{"word":"γορίλας","translation":"gorilla"},{"word":"γράφω","translation":"I write"},{"word":"γρήγορος","translation":"fast, quick"},{"word":"γραβάτα","translation":"tie, necktie"},{"word":"γραβάτες","translation":"ties"},{"word":"γραμματέας","translation":"secretary"},{"word":"γυναίκα","translation":"woman"},{"word":"γυναίκας","translation":"woman's, of the woman"},{"word":"γυναίκες","translation":"women, ladies, wives"},{"word":"γυναικών","translation":"women's, of the women"},{"word":"γύρος","translation":"gyros, turn"},{"word":"δάφνη","translation":"Daphne"},{"word":"δέκα","translation":"ten"},{"word":"δίγλωσσος","translation":"bilingual"},{"word":"δίνω","translation":"I give"},{"word":"δίπλα","translation":"next to, near"},{"word":"δα","translation":"indeed (emphatic particle)"},{"word":"δείπνο","translation":"supper, dinner"},{"word":"δείχνω","translation":"I show"},{"word":"δεκέμβριος","translation":"December"},{"word":"δεκαέξι","translation":"sixteen"},{"word":"δεκαεννιά","translation":"nineteen"},{"word":"δεκαετία","translation":"decade"},{"word":"δεκαεφτά","translation":"seventeen"},{"word":"δεκαοκτώ","translation":"eighteen"},{"word":"δεκαπέντε","translation":"fifteen"},{"word":"δεκατέσσερα","translation":"fourteen"},{"word":"δεκατρία","translation":"thirteen"},{"word":"δεν","translation":"not, do not"},{"word":"δευτέρα","translation":"Monday"},{"word":"δευτερόλεπτο","translation":"second"},{"word":"δεύτερος","translation":"second"},{"word":"διάσημος","translation":"famous, well known"},{"word":"διαβάζει","translation":"reads, studies"},{"word":"διαβάζεις","translation":"you read, you study"},{"word":"διαβάζετε","translation":"you read (plural/formal)"},{"word":"διαβάζουμε","translation":"we read, we study"},{"word":"διαβάζουν","translation":"they read, they study"},{"word":"διαβάζω","translation":"I read"},{"word":"διακόσιοι","translation":"two hundred"},{"word":"διαφορετικός","translation":"different, unlike"},{"word":"διευθυντής","translation":"manager, director, head"},{"word":"δικά","translation":"own"},{"word":"δικές","translation":"own"},{"word":"δική","translation":"own"},{"word":"δικαστής","translation":"judge"},{"word":"δικηγόρος","translation":"lawyer, attorney, barrister"},{"word":"δικοί","translation":"own"},{"word":"δικό","translation":"own"},{"word":"δικός","translation":"own"},{"word":"δις","translation":"twice, two times"},{"word":"δουλειά","translation":"work, job"},{"word":"δουλεύω","translation":"I work"},{"word":"δράμα","translation":"drama"},{"word":"δυνατός","translation":"strong, powerful"},{"word":"δύο","translation":"two"},{"word":"δύσκολος","translation":"difficult, tricky, hard"},{"word":"δώδεκα","translation":"twelve"},{"word":"είκοσι","translation":"twenty"},{"word":"είμαι","translation":"I am"},{"word":"είμαστε","translation":"we are"},{"word":"είναι","translation":"is, are, it is"},{"word":"είσαι","translation":"you are"},{"word":"είσαστε","translation":"you are (plural/formal)"},{"word":"είστε","translation":"you are (plural/formal)"},{"word":"εβδομάδα","translation":"week"},{"word":"εβδομήντα","translation":"seventy"},{"word":"εγγονός","translation":"grandson, grandchild"},{"word":"εγώ","translation":"I"},{"word":"εκατομμύριο","translation":"million"},{"word":"εκατό","translation":"one hundred, hundred"},{"word":"εκείνον","translation":"that, that one"},{"word":"εκείνος","translation":"that, that one"},{"word":"εκείνου","translation":"of that, of that one"},{"word":"εκτός","translation":"except"},{"word":"ελένη","translation":"Helen, Eleni, Ellen"},{"word":"ελένης","translation":"Helen's, Eleni's"},{"word":"ελέφαντα","translation":"elephant"},{"word":"ελέφαντας","translation":"elephant"},{"word":"ελέφαντες","translation":"elephants"},{"word":"ελαιόλαδο","translation":"olive oil"},{"word":"ελλάδα","translation":"Greece"},{"word":"ελληνικά","translation":"Greek"},{"word":"εμάς","translation":"us"},{"word":"εμένα","translation":"me"},{"word":"εμείς","translation":"we"},{"word":"ενενήντα","translation":"ninety"},{"word":"εννέα","translation":"nine"},{"word":"εντάξει","translation":"alright, ok"},{"word":"ενός","translation":"of a, of an"},{"word":"εξήντα","translation":"sixty"},{"word":"εξαιρετικός","translation":"brilliant, excellent, great"},{"word":"εξαιτίας","translation":"because of, due to"},{"word":"επάγγελμα","translation":"job, profession, occupation"},{"word":"επίσημος","translation":"official, formal"},{"word":"επαγγελματίας","translation":"professional"},{"word":"επιδόρπιο","translation":"dessert"},{"word":"εποχή","translation":"season, epoch, era"},{"word":"επτά","translation":"seven"},{"word":"επόμενος","translation":"next"},{"word":"εργάτης","translation":"labourer, worker, laborer"},{"word":"εργασία","translation":"work, job, assignment"},{"word":"ερπετό","translation":"reptile"},{"word":"ερώτηση","translation":"question, inquiry"},{"word":"εσείς","translation":"you (plural/formal), you all"},{"word":"εσύ","translation":"you"},{"word":"εσώρουχο","translation":"underwear"},{"word":"ευρώπη","translation":"Europe"},{"word":"ευχαριστώ","translation":"thanks"},{"word":"εφημερίδα","translation":"newspaper"},{"word":"εφημερίδες","translation":"newspapers, papers"},{"word":"εύκολος","translation":"easy"},{"word":"ζάχαρη","translation":"sugar"},{"word":"ζέβρα","translation":"zebra"},{"word":"ζέστη","translation":"heat, hot"},{"word":"ζεστός","translation":"hot, warm"},{"word":"ζυμαρικά","translation":"pasta, noodles"},{"word":"ζωντανός","translation":"alive, living"},{"word":"ζώα","translation":"animals"},{"word":"ζώνη","translation":"belt, zone"},{"word":"ζώο","translation":"animal"},{"word":"ζώου","translation":"animal's, of the animal"},{"word":"η","translation":"the"},{"word":"ηθοποιός","translation":"actor, actress"},{"word":"ηλεκτρολόγος","translation":"electrician"},{"word":"ηλικία","translation":"age"},{"word":"ημέρα","translation":"day"},{"word":"ημερολόγιο","translation":"calendar, diary"},{"word":"ημερομηνία","translation":"date"},{"word":"θέατρο","translation":"theatre"},{"word":"θέλει","translation":"wants"},{"word":"θέλω","translation":"I want"},{"word":"θα","translation":"will, would"},{"word":"θα ήθελα","translation":"I would like, I would want"},{"word":"θεία","translation":"aunt"},{"word":"θείος","translation":"uncle"},{"word":"θηλαστικό","translation":"mammal"},{"word":"θρόνος","translation":"throne"},{"word":"ι","translation":"iota (letter)"},{"word":"ιανουάριος","translation":"January"},{"word":"ιδιαίτερος","translation":"special"},{"word":"ιούλιος","translation":"July"},{"word":"ιούνιος","translation":"June"},{"word":"ιταλία","translation":"Italy"},{"word":"κάλτσα","translation":"sock"},{"word":"κάνω","translation":"I do, I make"},{"word":"κάτω","translation":"down"},{"word":"κίτρινη","translation":"yellow"},{"word":"κίτρινο","translation":"yellow"},{"word":"κίτρινος","translation":"yellow"},{"word":"καβούρι","translation":"crab"},{"word":"καθαρίζω","translation":"I clean"},{"word":"καθαριστής","translation":"cleaner"},{"word":"καθαρός","translation":"clean, clear, pure"},{"word":"και","translation":"and"},{"word":"καιρός","translation":"weather, time"},{"word":"καλά","translation":"fine, well, good"},{"word":"καλημέρα","translation":"good morning"},{"word":"καληνύχτα","translation":"good night"},{"word":"καλησπέρα","translation":"good evening"},{"word":"καλλιτέχνης","translation":"artist, performer"},{"word":"καλοκαίρι","translation":"summer, summertime"},{"word":"καμήλα","translation":"camel"},{"word":"καμηλοπάρδαλη","translation":"giraffe"},{"word":"καπέλα","translation":"hats, caps"},{"word":"καπέλο","translation":"hat, cap"},{"word":"καπετάνιος","translation":"skipper, captain"},{"word":"καριέρα","translation":"career"},{"word":"καρπούζι","translation":"watermelon"},{"word":"καρότο","translation":"carrot"},{"word":"κασκόλ","translation":"scarf"},{"word":"κατά","translation":"against, according to"},{"word":"κατοικίδιο","translation":"pet"},{"word":"καφέ","translation":"brown"},{"word":"καφές","translation":"coffee"},{"word":"καφετής","translation":"brown"},{"word":"κεράσι","translation":"cherry"},{"word":"κεφτές","translation":"meatball"},{"word":"κλειστός","translation":"closed, turned off"},{"word":"κολυμπώ","translation":"I swim"},{"word":"κοντά","translation":"nearby"},{"word":"κοντομάνικο","translation":"t-shirt"},{"word":"κοντός","translation":"short"},{"word":"κορίτσι","translation":"girl"},{"word":"κορίτσια","translation":"girls, girlfriends"},{"word":"κοριτσιού","translation":"girl's, of the girl"},{"word":"κοριτσιών","translation":"girls', of the girls"},{"word":"κοτόπουλο","translation":"chicken"},{"word":"κουρασμένος","translation":"tired, weary"},{"word":"κουσκούς","translation":"couscous"},{"word":"κουστούμι","translation":"suit, costume"},{"word":"κουτάβι","translation":"puppy"},{"word":"κρέας","translation":"meat"},{"word":"κρασί","translation":"wine"},{"word":"κρεμμύδι","translation":"onion"},{"word":"κρύο","translation":"cold"},{"word":"κτηνίατρος","translation":"veterinarian, vet"},{"word":"κυριακή","translation":"Sunday"},{"word":"κόκκινη","translation":"red, ruby, scarlet"},{"word":"κόκκινο","translation":"red"},{"word":"κόκκινος","translation":"red"},{"word":"κόρη","translation":"daughter"},{"word":"κόσμημα","translation":"jewel, piece of jewellery"},{"word":"κότα","translation":"hen, chicken"},{"word":"λέω","translation":"I say, I tell"},{"word":"λίγο","translation":"a little, a bit"},{"word":"λαγός","translation":"hare, jack rabbit"},{"word":"λαχανικό","translation":"vegetable"},{"word":"λεμόνι","translation":"lemon"},{"word":"λεπτό","translation":"minute, moment, cent"},{"word":"λευκό","translation":"white"},{"word":"λιοντάρι","translation":"lion"},{"word":"λουκάνικο","translation":"sausage, hot dog, wiener"},{"word":"λόγω","translation":"because of, due to"},{"word":"λύκος","translation":"wolf"},{"word":"μάγειρας","translation":"cook, chef"},{"word":"μάιος","translation":"May"},{"word":"μάλλινος","translation":"woollen"},{"word":"μάνγκο","translation":"mango"},{"word":"μάρτιος","translation":"March"},{"word":"μάτι","translation":"eye"},{"word":"μένω","translation":"I stay, I reside"},{"word":"μέσα","translation":"inside"},{"word":"μέχρι","translation":"until"},{"word":"μήλα","translation":"apples, dodgeball"},{"word":"μήλο","translation":"apple"},{"word":"μήλου","translation":"apple's, of the apple"},{"word":"μήνας","translation":"month"},{"word":"μία","translation":"one, a, an"},{"word":"μίνι μάρκετ","translation":"mini market"},{"word":"μα","translation":"but"},{"word":"μαγειρεύω","translation":"I cook"},{"word":"μαθητής","translation":"learner, pupil, student"},{"word":"μαλλί","translation":"wool, hair"},{"word":"μαμά","translation":"mum"},{"word":"μας","translation":"us, our"},{"word":"μαύρη","translation":"black"},{"word":"μαύρο","translation":"black"},{"word":"με","translation":"with, me"},{"word":"με λένε","translation":"my name is, they call me"},{"word":"με συγχωρείτε","translation":"excuse me, sorry"},{"word":"μεγάλο","translation":"big, large, great"},{"word":"μεγάλος","translation":"big, large, great"},{"word":"μελαχρινός","translation":"dark-haired, brunet"},{"word":"μενού","translation":"menu"},{"word":"μεσάνυχτα","translation":"midnight"},{"word":"μεσημέρι","translation":"noon, midday"},{"word":"μεσημεριανό","translation":"lunch"},{"word":"μετά","translation":"after"},{"word":"μεταξύ","translation":"between"},{"word":"μηδέν","translation":"zero, nought, 0"},{"word":"μητέρα","translation":"mother"},{"word":"μηχανικός","translation":"engineer, mechanic"},{"word":"μι","translation":"mu (letter)"},{"word":"μια","translation":"a, an, one"},{"word":"μιας","translation":"of a, of one"},{"word":"μικρό","translation":"little, tiny, young"},{"word":"μικρός","translation":"little, small, young"},{"word":"μιλάει","translation":"speaks, talks"},{"word":"μιλάς","translation":"you speak, you talk"},{"word":"μιλάτε","translation":"you speak (plural/formal), you talk (plural/formal)"},{"word":"μιλάω","translation":"I speak"},{"word":"μισή","translation":"half"},{"word":"μοβ","translation":"purple"},{"word":"μοντέλο","translation":"model"},{"word":"μου","translation":"my, me"},{"word":"μουσείο","translation":"museum"},{"word":"μπίρα","translation":"beer"},{"word":"μπαμπάς","translation":"dad, daddy"},{"word":"μπισκότα","translation":"cookies, biscuits"},{"word":"μπλε","translation":"blue"},{"word":"μπλούζα","translation":"blouse, shirt (no buttons)"},{"word":"μπορώ","translation":"I can"},{"word":"μπριζόλα","translation":"steak, chop"},{"word":"μπότα","translation":"boot"},{"word":"μωρό","translation":"baby, infant"},{"word":"μύτη","translation":"nose"},{"word":"νέος","translation":"new, young, youth"},{"word":"να","translation":"to, that"},{"word":"ναι","translation":"yes, yeah"},{"word":"νερού","translation":"water's, of the water"},{"word":"νερό","translation":"water"},{"word":"νικάω","translation":"I win"},{"word":"νοέμβριος","translation":"November"},{"word":"νονά","translation":"godmother"},{"word":"νονός","translation":"godfather"},{"word":"νούμερο","translation":"number, figure, numeral"},{"word":"ντίσκο","translation":"disco"},{"word":"ντομάτα","translation":"tomato"},{"word":"νόμιμος","translation":"legal"},{"word":"νόστιμος","translation":"tasty, delicious"},{"word":"νύχτα","translation":"night"},{"word":"ξάδερφος","translation":"cousin"},{"word":"ξέρω","translation":"I know"},{"word":"ξίδι","translation":"vinegar"},{"word":"ξανθοί","translation":"blond"},{"word":"ξύλινος","translation":"wooden"},{"word":"ο","translation":"the"},{"word":"ογδόντα","translation":"eighty"},{"word":"οδηγός","translation":"driver, guidebook"},{"word":"οι","translation":"the"},{"word":"οικογένεια","translation":"family"},{"word":"οικοδόμος","translation":"construction worker, builder"},{"word":"οκτώ","translation":"eight"},{"word":"οκτώβριος","translation":"October"},{"word":"ολόκληρος","translation":"whole, entire, total"},{"word":"ομίχλη","translation":"fog"},{"word":"ορίστε","translation":"here you are, here is"},{"word":"ούζο","translation":"ouzo"},{"word":"πάγος","translation":"ice"},{"word":"πάλι","translation":"again"},{"word":"πάνω","translation":"on"},{"word":"πάπια","translation":"duck"},{"word":"πάπιες","translation":"ducks"},{"word":"πάπρικα","translation":"paprika"},{"word":"πέμπτη","translation":"Thursday, fifth"},{"word":"πέμπτος","translation":"fifth"},{"word":"πέντε","translation":"five"},{"word":"πέρυσι","translation":"last year"},{"word":"πέτρος","translation":"Peter, Petros"},{"word":"πέφτω","translation":"I fall"},{"word":"πίθηκο","translation":"ape"},{"word":"πίθηκος","translation":"ape, monkey"},{"word":"πίνει","translation":"drinks, is drinking"},{"word":"πίνεις","translation":"you drink"},{"word":"πίνουν","translation":"they drink"},{"word":"πίνω","translation":"I drink"},{"word":"πίσω","translation":"behind"},{"word":"πίτα","translation":"pita bread, pie"},{"word":"πίτσα","translation":"pizza"},{"word":"παίζει","translation":"plays, is playing"},{"word":"παίζω","translation":"I play"},{"word":"παίρνω","translation":"I take"},{"word":"παγωτό","translation":"ice cream"},{"word":"παιδί","translation":"child"},{"word":"παιδιά","translation":"children, youngsters, kids"},{"word":"παιδιού","translation":"child's, of the child"},{"word":"παιδιών","translation":"children's, of the children"},{"word":"παλτό","translation":"coat, overcoat"},{"word":"παντελόνι","translation":"trousers, pants"},{"word":"παπάς","translation":"priest, clergyman, parson"},{"word":"παπούτσια","translation":"shoes"},{"word":"παππούδες","translation":"grandparents, grandfathers"},{"word":"παππούς","translation":"grandpa, grandparent"},{"word":"παρά","translation":"despite, but"},{"word":"παρακαλώ","translation":"please"},{"word":"παρασκευή","translation":"Friday"},{"word":"πατάτα","translation":"potato"},{"word":"πατάτες","translation":"potatoes"},{"word":"πατέρας","translation":"father, dad"},{"word":"πελεκάνος","translation":"pelican"},{"word":"πενήντα","translation":"fifty"},{"word":"πεπόνι","translation":"melon"},{"word":"περίοδος","translation":"period"},{"word":"περπατώ","translation":"I walk"},{"word":"πεταλούδα","translation":"butterfly"},{"word":"πηγαίνει","translation":"goes, is going"},{"word":"πηγαίνω","translation":"I go"},{"word":"πιάτα","translation":"plates, dishes"},{"word":"πιάτο","translation":"plate, dish"},{"word":"πιθανός","translation":"potential"},{"word":"πιπέρι","translation":"pepper"},{"word":"πληρώνει","translation":"pays, is paying"},{"word":"πληρώνω","translation":"I pay"},{"word":"ποιανού","translation":"whose"},{"word":"ποιον","translation":"whom, who"},{"word":"ποιος","translation":"who, which"},{"word":"πολλάκις","translation":"many times"},{"word":"πολύ","translation":"very, much, a lot"},{"word":"πολύχρωμος","translation":"multicolored"},{"word":"ποντίκι","translation":"mouse"},{"word":"πορτοκάλι","translation":"orange (fruit)"},{"word":"πορτοκαλής","translation":"orange"},{"word":"πορτοκαλί","translation":"orange"},{"word":"πορτοφόλι","translation":"wallet, purse"},{"word":"ποτήρι","translation":"glass, cup"},{"word":"πουκάμισα","translation":"shirts"},{"word":"πουκάμισο","translation":"shirt (with buttons)"},{"word":"πουλί","translation":"bird"},{"word":"πουλιά","translation":"birds"},{"word":"πού","translation":"where"},{"word":"πράσινη","translation":"green"},{"word":"πράσινο","translation":"green"},{"word":"πράσινος","translation":"green"},{"word":"πραγματικός","translation":"real, true"},{"word":"πριν","translation":"before"},{"word":"προς","translation":"towards, to"},{"word":"προσωπικό","translation":"personal, private, staff"},{"word":"προσωπικός","translation":"personal, private"},{"word":"προϊστάμενος","translation":"supervisor, manager"},{"word":"πρωί","translation":"morning"},{"word":"πρωινού","translation":"of the breakfast"},{"word":"πρωινό","translation":"breakfast"},{"word":"πρόσφατος","translation":"recent, latest"},{"word":"πρόσωπο","translation":"face, person"},{"word":"πρώτος","translation":"first"},{"word":"πυροσβέστης","translation":"firefighter"},{"word":"πόδι","translation":"foot, leg, paw"},{"word":"πόσα","translation":"how many, how much"},{"word":"πόσο","translation":"how much"},{"word":"πότε","translation":"when"},{"word":"πώς","translation":"how"},{"word":"πώς είσαι","translation":"how are you (infr/sing)"},{"word":"πώς είστε","translation":"how are you (pl/formal)"},{"word":"πώς σε λένε","translation":"what is your name"},{"word":"ροδάκινο","translation":"peach"},{"word":"ροζ","translation":"pink"},{"word":"ρούχο","translation":"garment, piece of clothing"},{"word":"ρύζι","translation":"rice"},{"word":"σάββατο","translation":"Saturday"},{"word":"σήμερα","translation":"today"},{"word":"σαββατοκύριακο","translation":"weekend"},{"word":"σαλάτα","translation":"salad"},{"word":"σαν","translation":"like, as"},{"word":"σαράντα","translation":"forty"},{"word":"σας","translation":"you (plural/formal), your (plural/formal)"},{"word":"σε","translation":"to"},{"word":"σεπτέμβριος","translation":"September"},{"word":"σερβιτόρα","translation":"waitress"},{"word":"σερβιτόρος","translation":"waiter"},{"word":"σημαντικός","translation":"important, significant"},{"word":"σινεμά","translation":"cinema, movie theater, movies"},{"word":"σκέτος","translation":"plain, ordinary, black (coffee)"},{"word":"σκελετός","translation":"skeleton"},{"word":"σκόρδο","translation":"garlic"},{"word":"σκύλο","translation":"dog"},{"word":"σκύλοι","translation":"dogs"},{"word":"σκύλος","translation":"dog"},{"word":"σκύλου","translation":"dog's, of the dog"},{"word":"σκύλους","translation":"dogs"},{"word":"σνακ","translation":"snack, snacks"},{"word":"σοκολάτα","translation":"chocolate"},{"word":"σοκολάτες","translation":"chocolates"},{"word":"σου","translation":"your, you, to you"},{"word":"σούπα","translation":"soup"},{"word":"σπαγγέτι","translation":"spaghetti"},{"word":"στιγμές","translation":"moments"},{"word":"στο","translation":"to the, in the, at the"},{"word":"στολή","translation":"uniform, costume"},{"word":"στον","translation":"to the, in the, at the"},{"word":"στρατιωτικός","translation":"military"},{"word":"στρατιώτης","translation":"soldier"},{"word":"στόμα","translation":"mouth"},{"word":"συγγενής","translation":"relative, cognate"},{"word":"συγγνώμη","translation":"sorry"},{"word":"συγγραφέας","translation":"writer, author"},{"word":"συννεφιά","translation":"cloudiness, cloudy"},{"word":"συντάκτης","translation":"editor, writer, author"},{"word":"συνταγή","translation":"formula, recipe, prescription"},{"word":"σχεδιάζω","translation":"I design, I plan, I draw"},{"word":"σύζυγος","translation":"husband, wife"},{"word":"τέλειος","translation":"excellent, perfect, great"},{"word":"τέλος","translation":"end, finale, ending"},{"word":"τέσσερα","translation":"four"},{"word":"τέσσερις","translation":"four"},{"word":"τέταρτο","translation":"fourth, quarter"},{"word":"τέταρτος","translation":"fourth"},{"word":"τίγρης","translation":"tiger"},{"word":"τίνος","translation":"whose"},{"word":"τα","translation":"the, them"},{"word":"τα λέμε","translation":"see you soon, talk to you later"},{"word":"ταξί","translation":"taxi, cab"},{"word":"τελευταίος","translation":"last, final"},{"word":"τελικός","translation":"final, last"},{"word":"τετάρτη","translation":"Wednesday"},{"word":"τετρακόσιοι","translation":"four hundred"},{"word":"τηλέφωνο","translation":"telephone, phone"},{"word":"την","translation":"the, her"},{"word":"της","translation":"of the, her"},{"word":"τι","translation":"what"},{"word":"τις","translation":"the, them"},{"word":"το","translation":"the, it"},{"word":"τον","translation":"the, him"},{"word":"τοπικός","translation":"local, regional"},{"word":"τοποθεσία","translation":"site, location, place"},{"word":"τοστ","translation":"toast"},{"word":"του","translation":"of the, his"},{"word":"τους","translation":"the, them, their"},{"word":"τρέχει","translation":"runs, is running"},{"word":"τρέχω","translation":"I run"},{"word":"τρία","translation":"three"},{"word":"τρίτη","translation":"Tuesday, third"},{"word":"τρίτος","translation":"third"},{"word":"τραγουδώ","translation":"I sing"},{"word":"τριάντα","translation":"thirty"},{"word":"τριακόσιοι","translation":"three hundred"},{"word":"τρως","translation":"you eat"},{"word":"τρώει","translation":"eats, is eating"},{"word":"τρώνε","translation":"they eat"},{"word":"τρώω","translation":"I eat"},{"word":"τσάι","translation":"tea"},{"word":"τσέπη","translation":"pocket"},{"word":"τσιγάρο","translation":"cigarette"},{"word":"τυρί","translation":"cheese"},{"word":"τυριού","translation":"of the cheese"},{"word":"των","translation":"of the"},{"word":"τώρα","translation":"now"},{"word":"υ","translation":"upsilon (letter)"},{"word":"υδραυλικός","translation":"plumber"},{"word":"υπάρχω","translation":"I exist"},{"word":"υπέροχος","translation":"exquisite, wonderful, great"},{"word":"φέρνω","translation":"I bring, I fetch"},{"word":"φέτος","translation":"this year"},{"word":"φίδι","translation":"snake, serpent"},{"word":"φίλοι","translation":"friends"},{"word":"φαγητό","translation":"food"},{"word":"φεβρουάριος","translation":"February"},{"word":"φθινόπωρο","translation":"fall, autumn"},{"word":"φορά","translation":"time (occasion), wears"},{"word":"φοράει","translation":"wears, is wearing"},{"word":"φοράω","translation":"I wear"},{"word":"φούστα","translation":"skirt"},{"word":"φούστες","translation":"skirts"},{"word":"φράουλα","translation":"strawberry"},{"word":"φρέσκο","translation":"fresh"},{"word":"φρούτο","translation":"fruit"},{"word":"φτιάχνω","translation":"I make"},{"word":"φυσιολογικός","translation":"normal, natural"},{"word":"φόρεμα","translation":"dress, gown"},{"word":"φύλακας","translation":"guard, keeper"},{"word":"χάμστερ","translation":"hamster"},{"word":"χάρηκα","translation":"nice to meet you, I was glad"},{"word":"χέρι","translation":"arm, hand"},{"word":"χίλιοι","translation":"thousand"},{"word":"χείλος","translation":"lip"},{"word":"χειμώνας","translation":"winter"},{"word":"χελώνα","translation":"turtle, tortoise"},{"word":"χελώνες","translation":"turtles, tortoises"},{"word":"χθες","translation":"yesterday"},{"word":"χι","translation":"chi (letter)"},{"word":"χιλιετία","translation":"millennium"},{"word":"χιονίζει","translation":"it snows, it is snowing"},{"word":"χοιρινό","translation":"pork"},{"word":"χολ","translation":"hall"},{"word":"χοντρός","translation":"fat"},{"word":"χορεύω","translation":"I dance"},{"word":"χορτοφάγος","translation":"vegetarian"},{"word":"χρησιμοποιώ","translation":"I use"},{"word":"χρονών","translation":"years old"},{"word":"χρόνος","translation":"year, time"},{"word":"χρώμα","translation":"colour, color, paint"},{"word":"χυμό","translation":"juice"},{"word":"χυμός","translation":"juice"},{"word":"χωρίς","translation":"without"},{"word":"ψάρι","translation":"fish"},{"word":"ψηλός","translation":"tall"},{"word":"ψωμί","translation":"bread"},{"word":"ωρίων","translation":"Orion"},{"word":"ωραίος","translation":"beautiful, nice, great"},{"word":"ως","translation":"as"},{"word":"όλοι","translation":"everybody, everyone, all"},{"word":"όμορφος","translation":"beautiful, handsome, pretty"},{"word":"όνομα","translation":"name"},{"word":"όπως","translation":"like, as, such as"},{"word":"όχι","translation":"no"},{"word":"ώρα","translation":"time, hour, o'clock"}]</script>
+<script id="core">
+// Core: the pure logic of the trainer (no DOM, no storage), unit-tested by test/*.test.mjs.
+const Core = (() => {
+  'use strict';
+
+  const fail = (code) => Object.assign(new Error(code), { code });
+  const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+  const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+  /* ---------- Text comparison ---------- */
+
+  const tidy = (text) => String(text).normalize('NFC').replace(/[\u2019\u02BC]/g, "'")
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+
+  const fold = (text) => tidy(text).normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/ς/g, 'σ').replace(/œ/g, 'oe').replace(/æ/g, 'ae');
+
+  function checkAnswer(input, target) {
+    if (!tidy(input)) return 'wrong';
+    if (tidy(input) === tidy(target)) return 'exact';
+    return fold(input) === fold(target) ? 'almost' : 'wrong';
+  }
+
+  const meanings = (translation) => translation.split(',').map(tidy).filter(Boolean);
+
+  function shareMeaning(a, b) {
+    const other = new Set(meanings(b));
+    return meanings(a).some((m) => other.has(m));
+  }
+
+  /* ---------- Vocabulary import ---------- */
+
+  function parseVocab(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+    } catch {
+      throw fail('errNotJson');
+    }
+    if (!Array.isArray(data)) throw fail('errNotList');
+    const words = [];
+    for (const entry of data) {
+      const word = typeof entry?.word === 'string' ? entry.word.trim() : '';
+      const raw = Array.isArray(entry?.translations) ? entry.translations.join(', ') : entry?.translation;
+      const translation = typeof raw === 'string' ? raw.trim() : '';
+      if (word && translation) words.push({ word, translation });
+    }
+    if (!words.length) throw fail('errEmpty');
+    return { words, skipped: data.length - words.length };
+  }
+
+  function mergeVocab(existing, incoming) {
+    const merged = new Map(existing.map((w) => [w.word, w.translation]));
+    const latest = new Map(incoming.map((w) => [w.word, w.translation]));
+    let added = 0;
+    let updated = 0;
+    for (const [word, translation] of latest) {
+      if (!merged.has(word)) added++;
+      else if (merged.get(word) !== translation) updated++;
+      merged.set(word, translation);
+    }
+    return {
+      words: [...merged].map(([word, translation]) => ({ word, translation })),
+      added, updated, unchanged: latest.size - added - updated,
+    };
+  }
+
+  const HELPER_KEYS = {
+    el: [...'αβγδεζηθικλμνξοπρστυφχψωςάέήίόύώϊϋΐΰ'],
+    fr: [...'éèêëàâçîïôûùœ'],
+  };
+
+  const baseLang = (lang) => String(lang).toLowerCase().split(/[-_]/)[0];
+
+  function helperKeys(lang, words) {
+    const preset = HELPER_KEYS[baseLang(lang)];
+    if (preset) return preset;
+    const chars = new Set(words.flatMap((w) => [...tidy(w.word)]));
+    return [...chars].filter((c) => /\p{L}/u.test(c) && !/[a-z]/.test(c)).sort((a, b) => a.localeCompare(b));
+  }
+
+  /* ---------- Dates (local days as YYYY-MM-DD) ---------- */
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const dayKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+  function addDays(day, n) {
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + n);
+    return date.toISOString().slice(0, 10);
+  }
+
+  /* ---------- Leitner boxes ---------- */
+
+  const DIRS = ['fwd', 'rev'];
+  const MAX_BOX = 5;
+  const INTERVALS = [0, 1, 2, 4, 8, 16];
+
+  function nextCard(card, result, today) {
+    if (result === 'almost') return card;
+    const box = card?.box ?? 0;
+    if (result === 'right') {
+      const up = Math.min(MAX_BOX, box + 1);
+      return { box: up, due: addDays(today, INTERVALS[up]) };
+    }
+    return { box: Math.max(1, box - 1), due: addDays(today, 1) };
+  }
+
+  const cardOf = (course, word, dir) =>
+    (has(course.progress, word) ? course.progress[word][dir] : undefined);
+  const boxOf = (course, word, dir) => cardOf(course, word, dir)?.box ?? 0;
+  const isNew = (course, word) => DIRS.every((dir) => boxOf(course, word, dir) === 0);
+  const isLearned = (course, word) => DIRS.every((dir) => boxOf(course, word, dir) === MAX_BOX);
+  const learnedCount = (course) => course.words.filter((w) => isLearned(course, w.word)).length;
+
+  function boxCounts(course, dir) {
+    const counts = Array(MAX_BOX + 1).fill(0);
+    for (const { word } of course.words) counts[boxOf(course, word, dir)]++;
+    return counts;
+  }
+
+  /* ---------- Statistics ---------- */
+
+  const emptyDay = () => ({ right: 0, wrong: 0, almost: 0, rounds: 0, introduced: 0, points: 0 });
+
+  function statsFor(course, day) {
+    course.stats[day] ??= emptyDay();
+    return course.stats[day];
+  }
+
+  function record(course, result, today, points) {
+    const day = statsFor(course, today);
+    day[result]++;
+    if (result !== 'wrong') day.points += points;
+  }
+
+  function answer(course, word, dir, result, today, points) {
+    const wasNew = isNew(course, word);
+    const card = nextCard(cardOf(course, word, dir), result, today);
+    if (card) {
+      if (!has(course.progress, word)) course.progress[word] = {};
+      course.progress[word][dir] = card;
+    }
+    record(course, result, today, points);
+    if (wasNew && card) statsFor(course, today).introduced++;
+  }
+
+  const finishRound = (course, today) => { statsFor(course, today).rounds++; };
+  const points = (course) => Object.values(course.stats).reduce((sum, day) => sum + (day.points ?? 0), 0);
+
+  function streak(course, today) {
+    const played = (day) => (course.stats[day]?.rounds ?? 0) > 0;
+    let day = played(today) ? today : addDays(today, -1);
+    let count = 0;
+    for (; played(day); day = addDays(day, -1)) count++;
+    return count;
+  }
+
+  const lastDays = (course, today, n) => Array.from({ length: n }, (_, i) => {
+    const day = addDays(today, i - n + 1);
+    const { right = 0, wrong = 0, almost = 0 } = course.stats[day] ?? {};
+    return { day, right, wrong, almost };
+  });
+
+  /* ---------- Rounds ---------- */
+
+  function shuffle(list, rng = Math.random) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  const RANK = { due: 0, half: 1, fresh: 2, later: 3 };
+
+  // "half" is a word already started in the other direction: it is due here, but it does not use
+  // up the daily allowance of new words.
+  function rankItem(course, word, dir, today) {
+    const card = cardOf(course, word, dir);
+    if (card) return { word, dir, rank: card.due <= today ? RANK.due : RANK.later, due: card.due, box: card.box };
+    return { word, dir, rank: isNew(course, word) ? RANK.fresh : RANK.half, due: '', box: 0 };
+  }
+
+  const byUrgency = (a, b) => a.rank - b.rank || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || a.box - b.box;
+
+  const freshLeft = (course, today, newPerDay) =>
+    Math.max(0, newPerDay - (course.stats[today]?.introduced ?? 0));
+
+  function rankedItems(course, dirs, today, rng) {
+    const best = course.words.map(({ word }) =>
+      shuffle(dirs, rng).map((dir) => rankItem(course, word, dir, today)).sort(byUrgency)[0]);
+    return shuffle(best, rng).sort(byUrgency);
+  }
+
+  function buildRound(course, { dirs, today, size, newPerDay, all = false, rng = Math.random }) {
+    let fresh = freshLeft(course, today, newPerDay);
+    return rankedItems(course, dirs, today, rng)
+      .filter((item) => all || (item.rank !== RANK.later && (item.rank !== RANK.fresh || fresh-- > 0)))
+      .slice(0, size)
+      .map(({ word, dir }) => ({ word, dir }));
+  }
+
+  const isDue = (course, word, dir, today) => rankItem(course, word, dir, today).rank !== RANK.later;
+
+  function dueSummary(course, today, newPerDay) {
+    const next = addDays(today, 1);
+    let reviews = 0;
+    let unseen = 0;
+    let tomorrow = 0;
+    for (const { word } of course.words) {
+      if (isNew(course, word)) unseen++;
+      else if (DIRS.some((dir) => isDue(course, word, dir, today))) reviews++;
+      else if (DIRS.some((dir) => cardOf(course, word, dir).due === next)) tomorrow++;
+    }
+    return { reviews, fresh: Math.min(unseen, freshLeft(course, today, newPerDay)), tomorrow };
+  }
+
+  // Greedily picks words so that no two of them share a meaning (e.g. the three forms of "red").
+  function pickDistinct(candidates, count, taken = []) {
+    const picked = [...taken];
+    for (const word of candidates) {
+      if (picked.length >= count) break;
+      if (!picked.some((p) => p.word === word.word || shareMeaning(p.translation, word.translation))) picked.push(word);
+    }
+    return picked;
+  }
+
+  function quizOptions(words, target, rng = Math.random) {
+    const right = words.find((w) => w.word === target);
+    return shuffle(pickDistinct(shuffle(words, rng), 4, [right]), rng);
+  }
+
+  function pickPairs(course, { today, count, rng = Math.random }) {
+    const byWord = new Map(course.words.map((w) => [w.word, w]));
+    const ranked = rankedItems(course, DIRS, today, rng).map((item) => byWord.get(item.word));
+    const pool = count * 4;
+    return pickDistinct([...shuffle(ranked.slice(0, pool), rng), ...ranked.slice(pool)], count);
+  }
+
+  /* ---------- Dictionary ---------- */
+
+  function searchWords(course, { query, filter, sort, lang }) {
+    const needle = fold(query);
+    const boxes = (w) => DIRS.map((dir) => boxOf(course, w.word, dir));
+    const matches = (w) => {
+      if (needle && !fold(w.word).includes(needle) && !fold(w.translation).includes(needle)) return false;
+      if (filter === 'any') return true;
+      if (filter === 'new') return isNew(course, w.word);
+      if (filter === 'learned') return isLearned(course, w.word);
+      return boxes(w).includes(Number(filter));
+    };
+    const collator = new Intl.Collator(lang);
+    const level = (w) => boxes(w).reduce((sum, box) => sum + box, 0);
+    return course.words.filter(matches).sort((a, b) =>
+      (sort === 'box' ? level(a) - level(b) : 0) || collator.compare(a.word, b.word));
+  }
+
+  /* ---------- State: courses, settings, backup ---------- */
+
+  const APP = 'MyVocabTrainer';
+  const FORMAT_VERSION = 1;
+  const THEMES = ['blue', 'indigo', 'green', 'crimson', 'amber'];
+
+  const clamp = (value, min, max, fallback) =>
+    (typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+  const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+  const str = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
+
+  function pickUiLang(languages) {
+    const match = (languages ?? []).map(baseLang).find((lang) => has(TEXTS, lang));
+    return match ?? 'en';
+  }
+
+  const cleanSettings = (s) => ({
+    uiLang: has(TEXTS, s?.uiLang) ? s.uiLang : 'en',
+    sound: bool(s?.sound, true),
+    roundSize: Math.round(clamp(s?.roundSize, 5, 200, 20)),
+    newPerDay: Math.round(clamp(s?.newPerDay, 0, 500, 10)),
+    almostIsWrong: bool(s?.almostIsWrong, false),
+    quizTimer: bool(s?.quizTimer, false),
+  });
+
+  const cleanCourseSettings = (s) => ({
+    voice: str(s?.voice, ''),
+    rate: clamp(s?.rate, 0.5, 1.5, 0.9),
+    slowRate: clamp(s?.slowRate, 0.3, 1, 0.6),
+    autoSpeak: bool(s?.autoSpeak, true),
+  });
+
+  function langCode(text) {
+    try {
+      return Intl.getCanonicalLocales(String(text).trim().replace(/_/g, '-'))[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
+  function cleanProgress(progress, words) {
+    const out = {};
+    for (const { word } of words) {
+      const cards = isObject(progress) && has(progress, word) ? progress[word] : null;
+      for (const dir of DIRS) {
+        const card = cards?.[dir];
+        if (!Number.isInteger(card?.box) || card.box < 1 || card.box > MAX_BOX || !isDay(card.due)) continue;
+        if (!has(out, word)) out[word] = {};
+        out[word][dir] = { box: card.box, due: card.due };
+      }
+    }
+    return out;
+  }
+
+  function cleanStats(stats) {
+    const out = {};
+    for (const [day, values] of Object.entries(isObject(stats) ? stats : {})) {
+      if (!isDay(day) || !isObject(values)) continue;
+      out[day] = emptyDay();
+      for (const key of Object.keys(out[day])) out[day][key] = Math.round(clamp(values[key], 0, 1e9, 0));
+    }
+    return out;
+  }
+
+  function cleanCourse(course, id) {
+    const seen = new Set();
+    const words = (Array.isArray(course.words) ? course.words : []).filter((w) => {
+      const ok = str(w?.word, '') && str(w?.translation, '') && !seen.has(w.word);
+      if (ok) seen.add(w.word);
+      return ok;
+    }).map(({ word, translation }) => ({ word, translation }));
+    return {
+      id,
+      name: str(course.name, '?'),
+      lang: langCode(course.lang) ?? 'el-GR',
+      transLang: str(course.transLang, 'English'),
+      theme: THEMES.includes(course.theme) ? course.theme : THEMES[0],
+      words,
+      progress: cleanProgress(course.progress, words),
+      stats: cleanStats(course.stats),
+      settings: cleanCourseSettings(course.settings),
+    };
+  }
+
+  // Accepts anything that was stored or restored and returns a state the app can rely on.
+  function cleanState(raw) {
+    const list = Array.isArray(raw?.courses) ? raw.courses.filter(isObject) : [];
+    if (!list.length) throw fail('errNotBackup');
+    const ids = new Set();
+    const courses = list.map((course, i) => {
+      let id = str(course.id, `c${i + 1}`);
+      while (ids.has(id)) id += 'x';
+      ids.add(id);
+      return cleanCourse(course, id);
+    });
+    return {
+      activeId: ids.has(raw.activeId) ? raw.activeId : courses[0].id,
+      settings: cleanSettings(raw.settings),
+      courses,
+    };
+  }
+
+  function defaultState(seed, uiLang) {
+    return cleanState({
+      settings: { uiLang },
+      courses: [{
+        id: 'c1', lang: 'el-GR', theme: 'blue', words: seed,
+        name: translate(uiLang, 'greek'), transLang: translate(uiLang, 'english'),
+      }],
+    });
+  }
+
+  function addCourse(state, { name, lang, transLang, theme }) {
+    if (!str(name, '')) throw fail('errName');
+    const code = langCode(lang);
+    if (!code) throw fail('errLangCode');
+    let n = state.courses.length + 1;
+    while (state.courses.some((c) => c.id === `c${n}`)) n++;
+    const course = cleanCourse({ name, lang: code, transLang, theme }, `c${n}`);
+    state.courses.push(course);
+    state.activeId = course.id;
+    return course;
+  }
+
+  function deleteCourse(state, id) {
+    if (state.courses.length < 2) throw fail('errLastCourse');
+    state.courses = state.courses.filter((c) => c.id !== id);
+    if (state.activeId === id) state.activeId = state.courses[0].id;
+  }
+
+  function deleteWord(course, word) {
+    course.words = course.words.filter((w) => w.word !== word);
+    delete course.progress[word];
+  }
+
+  const makeBackup = (state, now) =>
+    JSON.stringify({ app: APP, formatVersion: FORMAT_VERSION, exportDate: dayKey(now), state }, null, 1);
+
+  function readBackup(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+    } catch {
+      throw fail('errNotJson');
+    }
+    if (data?.app !== APP) throw fail('errNotBackup');
+    if (data.formatVersion !== FORMAT_VERSION) throw fail('errVersion');
+    return cleanState(data.state);
+  }
+
+  /* ---------- Voices ---------- */
+
+  // Name fragments, best voice first; source: readium/speech voice data (json/el.json, json/fr.json).
+  // Edge shows some of its voices under localized names, so both spellings are listed.
+  const VOICE_ORDER = {
+    el: ['Microsoft Athina Online', 'Microsoft Αθηνά Online', 'Microsoft Nestoras Online', 'Microsoft Νέστορας Online',
+      'Online (Natural)', 'Google Ελληνικά', 'el-gr-x-vfz', 'el-GR-language',
+      'Chrome OS Ελληνικά', 'Melina', 'Nikos', 'Microsoft Stefanos'],
+    fr: ['Microsoft VivienneMultilingual Online', 'Microsoft Vivienne Multilingue Online', 'Microsoft Denise Online', 'Microsoft Eloise Online',
+      'Microsoft RemyMultilingual Online', 'Microsoft Rémy Multilingue Online', 'Microsoft Henri Online', 'Online (Natural)', 'Google français', 'fr-fr-x-', 'fr-FR-language',
+      'Chrome OS français', 'Audrey', 'Aurélie', 'Marie', 'Thomas', 'Microsoft Julie', 'Microsoft Hortence', 'Microsoft Paul'],
+  };
+
+  // Firefox on Android reports three-letter codes such as "ell-GRC-f000".
+  const ISO3 = {
+    ell: 'el', gre: 'el', fra: 'fr', fre: 'fr', deu: 'de', ger: 'de', eng: 'en', spa: 'es', ita: 'it',
+    por: 'pt', nld: 'nl', dut: 'nl', tur: 'tr', pol: 'pl', swe: 'sv', rus: 'ru',
+  };
+  const voiceLang = (lang) => { const base = baseLang(lang ?? ''); return ISO3[base] ?? base; };
+
+  function rankVoices(voices, lang) {
+    const order = (VOICE_ORDER[voiceLang(lang)] ?? []).map((name) => name.toLowerCase());
+    const region = String(lang).toLowerCase();
+    const score = (voice) => {
+      const name = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+      const at = order.findIndex((part) => name.includes(part));
+      const otherRegion = String(voice.lang).toLowerCase().replace(/_/g, '-') !== region;
+      return [at < 0 ? order.length : at, otherRegion ? 1 : 0, voice.localService ? 0 : 1];
+    };
+    return voices.filter((voice) => voiceLang(voice.lang) === voiceLang(lang))
+      .map((voice) => ({ voice, score: score(voice) }))
+      .sort((a, b) => a.score[0] - b.score[0] || a.score[1] - b.score[1] || a.score[2] - b.score[2])
+      .map(({ voice }) => voice);
+  }
+
+  /* ---------- Interface texts ---------- */
+
+  const TEXTS = {
+    en: {
+      greek: 'Greek', english: 'English', german: 'German',
+      tabCards: 'Cards', tabQuiz: 'Quiz', tabPairs: 'Pairs', tabDictation: 'Dictation',
+      tabDictionary: 'Dictionary', tabProgress: 'Progress', tabManage: 'Manage',
+      language: 'Language', points: 'Points', streak: 'Day streak', soundOn: 'Sound on', soundOff: 'Sound off',
+      learnedOf: '{learned} of {total} words learned', dirBoth: 'Mixed', direction: 'Direction',
+      scope: 'Words', scopeDue: 'Due today', scopeAll: 'Practice all',
+      counter: '{n} / {total}', box: 'Box {n}', boxNew: 'New',
+      flip: 'Flip card', knew: 'I knew it', knewNot: "I didn't", previous: 'Previous', next: 'Next',
+      answeredRight: 'Known', answeredWrong: 'Not known', answeredAlmost: 'Almost',
+      listen: 'Listen', slow: 'Slow', continue: 'Continue',
+      quizAsk: 'What is the right translation?', timer: 'Time left',
+      right: 'Right!', wrong: 'Wrong. Right answer:', timeUp: 'Time is up. Right answer:',
+      almost: 'Almost - check the accents:', almostWrong: 'Accents are not right:',
+      pairsFound: '{n} of {total} pairs', newGrid: 'New grid', pairsDone: 'All pairs found!',
+      dictAsk: 'Listen and type the word', hint: 'Show meaning', check: 'Check', reveal: 'Reveal',
+      yourAnswer: 'Your answer', space: 'Space', backspace: 'Delete last character', solution: 'Solution:',
+      roundDone: 'Round finished', roundSummary: '{right} right, {almost} almost, {wrong} wrong', nextRound: 'Next round',
+      allDone: 'Nothing due right now', allDoneText: 'Everything planned for today is done. You can still practice freely.',
+      dirDone: 'Nothing more due in this direction', dirSwitch: 'Continue with the other direction',
+      noWords: 'No words yet', noWordsText: 'Import a word list for this language first.', goImport: 'Import words',
+      needWords: 'This mode needs at least four words with different meanings.',
+      wordLearned: 'Learned: {word}',
+      search: 'Search word or meaning', filter: 'Show', filterAny: 'All words', filterNew: 'New', filterLearned: 'Learned',
+      sort: 'Sort', sortAlpha: 'A-Z', sortBox: 'By box', found: '{n} words', showMore: 'Show more',
+      legend: 'Upper bar: {fwd}. Lower bar: {rev}.', edit: 'Edit translation', del: 'Delete word', delSure: 'Really delete?',
+      save: 'Save', cancel: 'Cancel', dirBox: '{dir}: box {n} of 5',
+      statLearned: 'Learned', statDue: 'Due today', statDueDetail: '{reviews} reviews, {fresh} new',
+      statTomorrow: 'Due tomorrow', statStreak: 'Day streak', statPoints: 'Points',
+      boxesTitle: 'Words per box', weekTitle: 'Answers in the last 7 days', legendRight: 'Right', legendWrong: 'Wrong',
+      weekDay: '{day}: {right} right, {wrong} wrong',
+      importTitle: 'Import words into {course}',
+      importText: 'Choose a Duolingo export (JSON) or paste its content. New words are added, changed translations updated, progress is kept.',
+      importFile: 'Choose file', importPaste: 'Or paste JSON here', importButton: 'Import pasted text',
+      importDone: '{added} added, {updated} updated, {unchanged} unchanged', importSkipped: '{n} entries without word or translation skipped',
+      speechTitle: 'Speech for {course}', voice: 'Voice', voiceAuto: 'Automatic (best available)', voiceNone: 'No voice found',
+      rate: 'Speed', slowRate: 'Slow speed', autoSpeak: 'Speak cards automatically', test: 'Test voice',
+      learningTitle: 'Learning', roundSize: 'Words per round', newPerDay: 'New words per day',
+      almostIsWrong: 'Dictation: count missing accents as wrong', quizTimer: 'Quiz: 12 second timer',
+      uiTitle: 'Interface', uiLang: 'Interface language', sound: 'Sound effects',
+      coursesTitle: 'Languages', courseName: 'Name', transLang: 'Translations are in', theme: 'Color',
+      deleteCourse: 'Delete {course}', deleteCourseSure: 'Delete {course} with all progress?',
+      addTitle: 'Add a language', otherLang: 'Other', langCode: 'Language code (e.g. fr-FR)', add: 'Add language',
+      added: '{course} added. Now import its words.', saved: 'Saved',
+      themeBlue: 'Blue', themeIndigo: 'Blue and red', themeGreen: 'Green', themeCrimson: 'Red', themeAmber: 'Amber',
+      backupTitle: 'Backup', backupText: 'Progress is stored only in this browser. Export a backup regularly and restore it on another device.',
+      backupExport: 'Export backup', backupRestore: 'Restore backup',
+      restoreSure: 'Replace all current data with this backup ({courses})?', restoreYes: 'Replace all', restored: 'Backup restored',
+      noVoice: 'No {course} voice found on this device', noVoiceText: 'Speech is off for this language until a voice is installed. Restart the browser afterwards.',
+      howTo: 'How to install a voice',
+      hintAndroid: 'Android: Settings - Google Text-to-speech - Install voice data - choose the language.',
+      hintIos: 'iPhone/iPad: Settings - Accessibility - Spoken Content - Voices - choose the language.',
+      hintWindows: 'Windows: Settings - Time & language - Speech - Add voices. Microsoft Edge has the best voices (online).',
+      speechFailed: 'The voice could not be played. Online voices need an internet connection.',
+      storageOff: 'This browser does not save data for this page. Progress is lost when you close it - export a backup or open the file in another browser.',
+      storageBroken: 'The saved data was damaged. The app started with the Greek word list; restore a backup if you have one.',
+      errNotJson: 'This is not a valid JSON file.', errNotList: 'The file does not contain a word list.',
+      errEmpty: 'The list contains no usable words.', errNotBackup: 'This is not a MyVocabTrainer backup.',
+      errVersion: 'This backup was made by a different version of the app.', errName: 'Please enter a name.',
+      errLangCode: 'This is not a valid language code.', errLastCourse: 'The last language cannot be deleted.',
+    },
+    de: {
+      greek: 'Griechisch', english: 'Englisch', german: 'Deutsch',
+      tabCards: 'Karten', tabQuiz: 'Quiz', tabPairs: 'Paare', tabDictation: 'Diktat',
+      tabDictionary: 'Wörterbuch', tabProgress: 'Fortschritt', tabManage: 'Verwalten',
+      language: 'Sprache', points: 'Punkte', streak: 'Tage in Folge', soundOn: 'Ton an', soundOff: 'Ton aus',
+      learnedOf: '{learned} von {total} Wörtern gelernt', dirBoth: 'Gemischt', direction: 'Richtung',
+      scope: 'Wörter', scopeDue: 'Heute fällig', scopeAll: 'Alle üben',
+      counter: '{n} / {total}', box: 'Fach {n}', boxNew: 'Neu',
+      flip: 'Karte umdrehen', knew: 'Gewusst', knewNot: 'Nicht gewusst', previous: 'Zurück', next: 'Weiter',
+      answeredRight: 'Gewusst', answeredWrong: 'Nicht gewusst', answeredAlmost: 'Fast richtig',
+      listen: 'Anhören', slow: 'Langsam', continue: 'Weiter',
+      quizAsk: 'Was ist die richtige Übersetzung?', timer: 'Restzeit',
+      right: 'Richtig!', wrong: 'Falsch. Richtige Antwort:', timeUp: 'Zeit abgelaufen. Richtige Antwort:',
+      almost: 'Fast - achte auf die Akzente:', almostWrong: 'Die Akzente stimmen nicht:',
+      pairsFound: '{n} von {total} Paaren', newGrid: 'Neue Runde', pairsDone: 'Alle Paare gefunden!',
+      dictAsk: 'Höre zu und schreibe das Wort', hint: 'Bedeutung zeigen', check: 'Prüfen', reveal: 'Auflösen',
+      yourAnswer: 'Deine Antwort', space: 'Leerzeichen', backspace: 'Letztes Zeichen löschen', solution: 'Lösung:',
+      roundDone: 'Runde beendet', roundSummary: '{right} richtig, {almost} fast, {wrong} falsch', nextRound: 'Nächste Runde',
+      allDone: 'Gerade ist nichts fällig', allDoneText: 'Für heute ist alles erledigt. Du kannst trotzdem frei üben.',
+      dirDone: 'In dieser Richtung ist nichts mehr fällig', dirSwitch: 'Mit der anderen Richtung weitermachen',
+      noWords: 'Noch keine Wörter', noWordsText: 'Importiere zuerst eine Wortliste für diese Sprache.', goImport: 'Wörter importieren',
+      needWords: 'Dieser Modus braucht mindestens vier Wörter mit verschiedenen Bedeutungen.',
+      wordLearned: 'Gelernt: {word}',
+      search: 'Wort oder Bedeutung suchen', filter: 'Anzeigen', filterAny: 'Alle Wörter', filterNew: 'Neu', filterLearned: 'Gelernt',
+      sort: 'Sortieren', sortAlpha: 'A-Z', sortBox: 'Nach Fach', found: '{n} Wörter', showMore: 'Mehr anzeigen',
+      legend: 'Oberer Balken: {fwd}. Unterer Balken: {rev}.', edit: 'Übersetzung ändern', del: 'Wort löschen', delSure: 'Wirklich löschen?',
+      save: 'Speichern', cancel: 'Abbrechen', dirBox: '{dir}: Fach {n} von 5',
+      statLearned: 'Gelernt', statDue: 'Heute fällig', statDueDetail: '{reviews} Wiederholungen, {fresh} neue',
+      statTomorrow: 'Morgen fällig', statStreak: 'Tage in Folge', statPoints: 'Punkte',
+      boxesTitle: 'Wörter pro Fach', weekTitle: 'Antworten der letzten 7 Tage', legendRight: 'Richtig', legendWrong: 'Falsch',
+      weekDay: '{day}: {right} richtig, {wrong} falsch',
+      importTitle: 'Wörter in {course} importieren',
+      importText: 'Wähle einen Duolingo-Export (JSON) oder füge den Inhalt ein. Neue Wörter kommen dazu, geänderte Übersetzungen werden aktualisiert, der Fortschritt bleibt.',
+      importFile: 'Datei wählen', importPaste: 'Oder JSON hier einfügen', importButton: 'Eingefügten Text importieren',
+      importDone: '{added} neu, {updated} aktualisiert, {unchanged} unverändert', importSkipped: '{n} Einträge ohne Wort oder Übersetzung übersprungen',
+      speechTitle: 'Sprachausgabe für {course}', voice: 'Stimme', voiceAuto: 'Automatisch (beste verfügbare)', voiceNone: 'Keine Stimme gefunden',
+      rate: 'Tempo', slowRate: 'Langsames Tempo', autoSpeak: 'Karten automatisch vorlesen', test: 'Stimme testen',
+      learningTitle: 'Lernen', roundSize: 'Wörter pro Runde', newPerDay: 'Neue Wörter pro Tag',
+      almostIsWrong: 'Diktat: fehlende Akzente als Fehler zählen', quizTimer: 'Quiz: 12 Sekunden Zeitlimit',
+      uiTitle: 'Oberfläche', uiLang: 'Sprache der Oberfläche', sound: 'Soundeffekte',
+      coursesTitle: 'Sprachen', courseName: 'Name', transLang: 'Übersetzungen sind auf', theme: 'Farbe',
+      deleteCourse: '{course} löschen', deleteCourseSure: '{course} mit allem Fortschritt löschen?',
+      addTitle: 'Sprache hinzufügen', otherLang: 'Andere', langCode: 'Sprachcode (z. B. fr-FR)', add: 'Sprache hinzufügen',
+      added: '{course} hinzugefügt. Importiere jetzt die Wörter.', saved: 'Gespeichert',
+      themeBlue: 'Blau', themeIndigo: 'Blau und Rot', themeGreen: 'Grün', themeCrimson: 'Rot', themeAmber: 'Bernstein',
+      backupTitle: 'Sicherung', backupText: 'Der Fortschritt liegt nur in diesem Browser. Exportiere regelmäßig eine Sicherung und stelle sie auf anderen Geräten wieder her.',
+      backupExport: 'Sicherung exportieren', backupRestore: 'Sicherung wiederherstellen',
+      restoreSure: 'Alle aktuellen Daten durch diese Sicherung ersetzen ({courses})?', restoreYes: 'Alles ersetzen', restored: 'Sicherung wiederhergestellt',
+      noVoice: 'Keine Stimme für {course} auf diesem Gerät gefunden', noVoiceText: 'Die Sprachausgabe ist für diese Sprache aus, bis eine Stimme installiert ist. Starte danach den Browser neu.',
+      howTo: 'So installierst du eine Stimme',
+      hintAndroid: 'Android: Einstellungen - Google Sprachausgabe - Sprachdaten installieren - Sprache wählen.',
+      hintIos: 'iPhone/iPad: Einstellungen - Bedienungshilfen - Gesprochene Inhalte - Stimmen - Sprache wählen.',
+      hintWindows: 'Windows: Einstellungen - Zeit und Sprache - Spracherkennung - Stimmen hinzufügen. Microsoft Edge hat die besten Stimmen (online).',
+      speechFailed: 'Die Stimme konnte nicht abgespielt werden. Online-Stimmen brauchen Internet.',
+      storageOff: 'Dieser Browser speichert für diese Seite keine Daten. Beim Schließen geht der Fortschritt verloren - exportiere eine Sicherung oder öffne die Datei in einem anderen Browser.',
+      storageBroken: 'Die gespeicherten Daten waren beschädigt. Die App startet mit der griechischen Wortliste; stelle eine Sicherung wieder her, falls vorhanden.',
+      errNotJson: 'Das ist keine gültige JSON-Datei.', errNotList: 'Die Datei enthält keine Wortliste.',
+      errEmpty: 'Die Liste enthält keine brauchbaren Wörter.', errNotBackup: 'Das ist keine MyVocabTrainer-Sicherung.',
+      errVersion: 'Diese Sicherung stammt von einer anderen Version der App.', errName: 'Bitte gib einen Namen ein.',
+      errLangCode: 'Das ist kein gültiger Sprachcode.', errLastCourse: 'Die letzte Sprache kann nicht gelöscht werden.',
+    },
+  };
+
+  const translate = (uiLang, key, values = {}) =>
+    (TEXTS[uiLang]?.[key] ?? TEXTS.en[key] ?? key).replace(/\{(\w+)\}/g, (hole, name) => values[name] ?? hole);
+
+  return {
+    THEMES, TEXTS, translate, pickUiLang, defaultState, cleanState, addCourse, deleteCourse, deleteWord,
+    makeBackup, readBackup, rankVoices,
+    fold, checkAnswer, meanings, shareMeaning, parseVocab, mergeVocab, helperKeys,
+    DIRS, MAX_BOX, dayKey, addDays, nextCard, boxOf, isLearned, learnedCount, boxCounts,
+    record, answer, finishRound, points, streak, lastDays,
+    buildRound, isDue, dueSummary, quizOptions, pickPairs, shuffle, searchWords,
+  };
+})();
+</script>
+<script id="app">
+// App: DOM rendering, storage, speech and sound. All rules live in Core above.
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'myvocabtrainer.state';
+  const DAMAGED_KEY = 'myvocabtrainer.damaged';
+  const QUIZ_SECONDS = 12;
+  const POINTS = { cards: 10, quiz: 10, dictation: 15, almost: 5, pair: 5 };
+
+  const $ = (id) => document.getElementById(id);
+  const today = () => Core.dayKey(new Date());
+
+  /* ---------- Storage ---------- */
+
+  const problems = { storageOff: false, storageBroken: false };
+
+  function loadState() {
+    const initial = () => Core.defaultState(JSON.parse($('seed').textContent), Core.pickUiLang(navigator.languages));
+    let raw;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      problems.storageOff = true;
+      return initial();
+    }
+    if (raw === null) return initial();
+    try {
+      return Core.cleanState(JSON.parse(raw));
+    } catch {
+      problems.storageBroken = true;
+      try { localStorage.setItem(DAMAGED_KEY, raw); } catch { /* the copy is only a courtesy */ }
+      return initial();
+    }
+  }
+
+  function save() {
+    let failed = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      failed = true;
+    }
+    if (failed !== problems.storageOff) {
+      problems.storageOff = failed;
+      renderBanners();
+    }
+  }
+
+  let state = loadState();
+  const course = () => state.courses.find((c) => c.id === state.activeId);
+  const t = (key, values) => Core.translate(state.settings.uiLang, key, values);
+
+  /* ---------- DOM helpers ---------- */
+
+  function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props ?? {})) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+      else if (key === 'value') el.value = value;
+      else el.setAttribute(key, value === true ? '' : value);
+    }
+    el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+    return el;
+  }
+
+  const ICONS = {
+    cards: 'M8 3h11a2 2 0 0 1 2 2v11M3 8h12a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+    quiz: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17v.01',
+    pairs: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z',
+    dictation: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+    dictionary: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a1 1 0 0 0 1 1h14v-3M8 7h7',
+    progress: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+    manage: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+    speak: 'M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
+    mute: 'M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5',
+    star: 'M12 3l2.7 5.8 6.3.7-4.700 4.300 1.300 6.200L12 16.900 6.400 20l1.300-6.200L3 9.500l6.300-.7z',
+    flame: 'M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500 0 2 1 3 2 3 1.500-2 .5-5 1-9z',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+    back: 'M21 6H9l-6 6 6 6h12zM17 9.500l-5 5M12 9.500l5 5',
+  };
+
+  function icon(name) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  const button = (label, style, onclick, props) => h('button', { type: 'button', class: `btn ${style}`, onclick, ...props }, label);
+  const select = (options, value, onchange, props) => h('select', {
+    ...props, onchange: (e) => onchange(e.target.value),
+  }, options.map(([key, label]) => h('option', { value: key, selected: key === value }, label)));
+  const field = (label, control) => h('label', { class: 'field' }, label, control);
+  const checkbox = (label, checked, onchange) => h('label', { class: 'check' },
+    h('input', { type: 'checkbox', checked, onchange: (e) => onchange(e.target.checked) }), label);
+
+  // Destructive actions ask inline: the first click arms the button, the second one acts.
+  function confirmButton(label, question, style, action, props) {
+    let armed = false;
+    const el = button(label, style, () => {
+      if (armed) { action(); return; }
+      armed = true;
+      el.replaceChildren(question);
+      el.classList.add('bad');
+      setTimeout(() => {
+        armed = false;
+        el.classList.toggle('bad', style.includes('bad'));
+        el.replaceChildren(label);
+      }, 4000);
+    }, props);
+    return el;
+  }
+
+  let toastTimer;
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200);
+  }
+
+  const errorText = (error) => { if (!error.code) throw error; return t(error.code); };
+
+  /* ---------- Sound effects ---------- */
+
+  let audio;
+  function tone(kind) {
+    if (!state.settings.sound) return;
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return;
+    audio ??= new Context();
+    if (audio.state === 'suspended') audio.resume();
+    const notes = { right: [523, 659, 784], almost: [523, 587], wrong: [220, 165] }[kind];
+    notes.forEach((frequency, i) => {
+      const at = audio.currentTime + i * 0.09;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = kind === 'wrong' ? 'triangle' : 'sine';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.12, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + 0.24);
+    });
+  }
+
+  /* ---------- Speech ---------- */
+
+  const synth = window.speechSynthesis;
+  let voices = [];
+  let voicesSettled = !synth;
+  let utterance; // Kept referenced: Chrome drops events of garbage-collected utterances.
+  let speakTimer;
+  let cancelledAt = -Infinity;
+
+  const courseVoices = () => Core.rankVoices(voices, course().lang);
+  const activeVoice = () => {
+    const ranked = courseVoices();
+    return ranked.find((v) => v.name === course().settings.voice) ?? ranked[0];
+  };
+
+  function refreshVoices() {
+    const found = synth.getVoices();
+    const changed = found.length !== voices.length;
+    voices = found;
+    if (voices.length) voicesSettled = true;
+    if (!changed) return;
+    renderBanners();
+    if ($('voice')) $('voice').replaceWith(voicePicker());
+  }
+
+  function startSpeech() {
+    if (!synth) return;
+    synth.addEventListener?.('voiceschanged', refreshVoices);
+    refreshVoices();
+    // Some browsers never fire voiceschanged, so the list is polled for a moment as well.
+    for (const delay of [250, 1000, 3000]) setTimeout(refreshVoices, delay);
+    setTimeout(() => { voicesSettled = true; renderBanners(); }, 3100);
+  }
+
+  function stopSpeech() {
+    clearTimeout(speakTimer);
+    if (!synth?.speaking && !synth?.pending) return;
+    cancelledAt = performance.now();
+    synth.cancel();
+  }
+
+  function speak(text, slow = false) {
+    const voice = activeVoice();
+    // Without a matching voice browsers read the word with an English one, which teaches it wrong.
+    if (!voice) return;
+    utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voice;
+    utterance.lang = voice.lang.replace(/_/g, '-');
+    utterance.rate = slow ? course().settings.slowRate : course().settings.rate;
+    utterance.onerror = (e) => {
+      if (!['canceled', 'interrupted', 'not-allowed'].includes(e.error)) toast(t('speechFailed'));
+    };
+    stopSpeech();
+    // Chrome swallows an utterance queued right after cancel(); iOS needs the direct call.
+    if (performance.now() - cancelledAt < 80) speakTimer = setTimeout(() => synth.speak(utterance), 80);
+    else synth.speak(utterance);
+  }
+
+  // For explicit taps: automatic speech stays silent without a voice, the banner explains why.
+  function listenTo(text, slow) {
+    if (!activeVoice() && voicesSettled) toast(t('noVoice', { course: course().name }));
+    speak(text, slow);
+  }
+
+  const speakButtons = (word, style = 'plain') => h('div', { class: 'row mid speak' },
+    button([icon('speak'), t('listen')], style, () => listenTo(word)),
+    button([icon('speak'), t('slow')], style, () => listenTo(word, true)));
+
+  /* ---------- Header, navigation, banners ---------- */
+
+  const TABS = ['cards', 'quiz', 'pairs', 'dictation', 'dictionary', 'progress', 'manage'];
+  let tab = 'cards';
+
+  function renderHeader() {
+    const c = course();
+    const learned = Core.learnedCount(c);
+    const total = c.words.length;
+    const percent = total ? Math.round((learned / total) * 100) : 0;
+    const { sound } = state.settings;
+    document.documentElement.lang = state.settings.uiLang;
+    document.documentElement.dataset.theme = c.theme;
+    $('head').replaceChildren(
+      h('h1', null, 'MyVocabTrainer'),
+      select(state.courses.map((x) => [x.id, x.name]), c.id, (id) => {
+        state.activeId = id;
+        resetRounds();
+        save();
+        renderAll();
+      }, { 'aria-label': t('language') }),
+      h('span', { class: 'pill', title: t('points') }, icon('star'), h('span', { class: 'sr' }, t('points')), String(Core.points(c))),
+      h('span', { class: 'pill', title: t('streak') }, icon('flame'), h('span', { class: 'sr' }, t('streak')), String(Core.streak(c, today()))),
+      h('button', {
+        type: 'button', class: 'icon-btn', title: t(sound ? 'soundOn' : 'soundOff'),
+        'aria-label': t('sound'), 'aria-pressed': String(sound),
+        onclick: () => { state.settings.sound = !sound; save(); renderHeader(); if (tab === 'manage') renderView(); },
+      }, icon(sound ? 'speak' : 'mute')),
+    );
+    const bar = h('i');
+    bar.style.width = `${percent}%`;
+    $('progress').replaceChildren(
+      h('p', null, h('span', null, t('learnedOf', { learned, total })), h('span', null, `${percent}%`)),
+      h('div', { class: 'track' }, bar));
+  }
+
+  function renderNav() {
+    $('nav').replaceChildren(...TABS.map((name) => h('button', {
+      type: 'button', 'aria-current': name === tab ? 'page' : null, onclick: () => openTab(name),
+    }, icon(name), h('span', null, t(`tab${name[0].toUpperCase()}${name.slice(1)}`)))));
+  }
+
+  function renderBanners() {
+    const list = Object.keys(problems).filter((key) => problems[key]).map((key) => h('div', { class: 'banner' }, t(key)));
+    if (voicesSettled && !activeVoice()) {
+      list.push(h('div', { class: 'banner' },
+        h('b', null, t('noVoice', { course: course().name })), h('p', null, t('noVoiceText')),
+        h('details', null, h('summary', null, t('howTo')),
+          h('ul', null, ['hintAndroid', 'hintIos', 'hintWindows'].map((key) => h('li', null, t(key)))))));
+    }
+    $('banners').replaceChildren(...list);
+  }
+
+  function openTab(name) {
+    tab = name;
+    renderNav();
+    renderView();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- Rounds (shared by cards, quiz and dictation) ---------- */
+
+  const scopes = {
+    cards: { dir: 'both', all: false },
+    quiz: { dir: 'both', all: false },
+    dictation: { dir: 'rev', all: false },
+  };
+  let rounds = {};
+  let pairs = null;
+
+  function resetRounds() {
+    rounds = {};
+    pairs = null;
+  }
+
+  const translationOf = (word) => course().words.find((w) => w.word === word)?.translation;
+  const dirLabel = (dir) => {
+    const { name, transLang } = course();
+    return dir === 'fwd' ? `${name} → ${transLang}` : `${transLang} → ${name}`;
+  };
+
+  function newRound(mode) {
+    const { dir, all } = scopes[mode];
+    const items = Core.buildRound(course(), {
+      dirs: dir === 'both' ? Core.DIRS : [dir], today: today(), all,
+      size: state.settings.roundSize, newPerDay: state.settings.newPerDay,
+    });
+    rounds[mode] = { items, at: 0, finished: false };
+    return rounds[mode];
+  }
+
+  // Another mode may have answered, or the dictionary deleted, words of a round left open.
+  function resumeRound(mode) {
+    const round = rounds[mode];
+    if (!round || round.finished) return newRound(mode);
+    round.items = round.items.filter((item) => translationOf(item.word) !== undefined
+      && (item.result || scopes[mode].all || Core.isDue(course(), item.word, item.dir, today())));
+    const open = round.items.findIndex((item) => !item.result);
+    if (open < 0) return newRound(mode);
+    round.at = open;
+    return round;
+  }
+
+  function grade(mode, round, item, result) {
+    const c = course();
+    const wasLearned = Core.isLearned(c, item.word);
+    item.result = result;
+    Core.answer(c, item.word, item.dir, result, today(), result === 'almost' ? POINTS.almost : POINTS[mode]);
+    if (round.items.every((i) => i.result)) {
+      round.finished = true;
+      Core.finishRound(c, today());
+    }
+    save();
+    tone(result);
+    renderHeader();
+    if (!wasLearned && Core.isLearned(c, item.word)) toast(t('wordLearned', { word: item.word }));
+  }
+
+  function advance(mode, round) {
+    if (round.finished) { show(summary(mode, round)); return; }
+    const count = round.items.length;
+    let next = round.at;
+    do next = (next + 1) % count; while (round.items[next].result);
+    round.at = next;
+    show(VIEWS[mode](round));
+  }
+
+  // A view starts its speech or timer through whenShown, after the previous view was stopped.
+  let whenShown = null;
+  function show(...nodes) {
+    leaveView();
+    $('view').replaceChildren(...nodes.flat());
+    whenShown?.();
+    whenShown = null;
+    $('view').querySelector('[data-focus]')?.focus({ preventScroll: true });
+  }
+
+  let quizTimer;
+  function leaveView() {
+    clearTimeout(quizTimer);
+    stopSpeech();
+  }
+
+  function restart(mode) {
+    const round = newRound(mode);
+    show(round.items.length ? VIEWS[mode](round) : nothingDue(mode));
+  }
+
+  function scopeBar(mode, round) {
+    const scope = scopes[mode];
+    const done = round ? round.items.filter((i) => i.result).length : 0;
+    return h('div', { class: 'bar' },
+      select([['due', t('scopeDue')], ['all', t('scopeAll')]], scope.all ? 'all' : 'due',
+        (v) => { scope.all = v === 'all'; restart(mode); }, { 'aria-label': t('scope') }),
+      mode !== 'dictation' && select(
+        [['fwd', dirLabel('fwd')], ['rev', dirLabel('rev')], ['both', t('dirBoth')]], scope.dir,
+        (v) => { scope.dir = v; restart(mode); }, { 'aria-label': t('direction') }),
+      round && h('span', { class: 'count' }, t('counter', { n: done, total: round.items.length })));
+  }
+
+  function nothingDue(mode) {
+    const scope = scopes[mode];
+    const mixedDue = mode !== 'dictation' && scope.dir !== 'both' && Core.buildRound(course(), {
+      dirs: Core.DIRS, today: today(), size: 1, newPerDay: state.settings.newPerDay,
+    }).length > 0;
+    if (mixedDue) {
+      return [scopeBar(mode), h('section', { class: 'panel center' }, h('h2', null, t('dirDone')),
+        button(t('dirSwitch'), 'main', () => { scope.dir = 'both'; restart(mode); }))];
+    }
+    return [scopeBar(mode), h('section', { class: 'panel center' },
+      h('h2', null, t('allDone')), h('p', { class: 'note' }, t('allDoneText')),
+      button(t('scopeAll'), 'main', () => { scope.all = true; restart(mode); }))];
+  }
+
+  function summary(mode, round) {
+    const count = (result) => round.items.filter((i) => i.result === result).length;
+    return [scopeBar(mode, round), h('section', { class: 'panel center' },
+      h('h2', null, t('roundDone')),
+      h('p', null, t('roundSummary', { right: count('right'), almost: count('almost'), wrong: count('wrong') })),
+      button(t('nextRound'), 'main', () => restart(mode), { 'data-focus': true }))];
+  }
+
+  const emptyCourse = () => h('section', { class: 'panel center' },
+    h('h2', null, t('noWords')), h('p', { class: 'note' }, t('noWordsText')),
+    button(t('goImport'), 'main', () => openTab('manage')));
+
+  const needWords = () => h('section', { class: 'panel center' }, h('p', null, t('needWords')));
+
+  const boxTag = (item) => {
+    const n = Core.boxOf(course(), item.word, item.dir);
+    return h('span', { class: 'tag' }, n ? t('box', { n }) : t('boxNew'));
+  };
+
+  function feedback(kind, title, item, onNext) {
+    return h('div', { class: `feedback ${kind}`, role: 'status' },
+      h('div', null, title, h('b', { lang: course().lang }, item.word), h('span', null, translationOf(item.word))),
+      button(t('continue'), 'main', onNext, { 'data-focus': true }));
+  }
+
+  /* ---------- Cards ---------- */
+
+  const RESULT_LABEL = { right: 'answeredRight', wrong: 'answeredWrong', almost: 'answeredAlmost' };
+
+  function cardsView(round) {
+    const item = round.items[round.at];
+    const { word, dir } = item;
+    const c = course();
+    const wordSide = { text: word, label: c.name, lang: c.lang };
+    const meaningSide = { text: translationOf(word), label: c.transLang };
+    const [front, back] = dir === 'fwd' ? [wordSide, meaningSide] : [meaningSide, wordSide];
+    let turned = false;
+
+    const face = (side, cls) => h('div', { class: `face ${cls}` },
+      h('div', { class: 'tags' }, h('span', { class: 'tag' }, side.label), boxTag(item),
+        item.result && h('span', { class: `tag ${item.result}` }, t(RESULT_LABEL[item.result]))),
+      h('strong', { lang: side.lang, class: side.text.length > 26 ? 'long' : null }, side.text));
+    const frontFace = face(front, 'front');
+    const backFace = face(back, 'back');
+    backFace.setAttribute('aria-hidden', 'true');
+
+    const flipper = h('div', {
+      class: 'flipper', role: 'button', tabindex: 0, 'aria-label': `${t('flip')}: ${front.text}`,
+      onclick: () => { if (!swiped) flip(); },
+      onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } },
+      'data-focus': true,
+    }, frontFace, backFace);
+    const listen = speakButtons(word);
+    listen.hidden = dir === 'rev';
+    listen.style.display = dir === 'rev' ? 'none' : '';
+    const actions = h('div', { class: 'row even' });
+    const card = h('div', { class: 'flip' }, flipper, listen);
+
+    function flip() {
+      turned = !turned;
+      card.classList.toggle('turned', turned);
+      frontFace.setAttribute('aria-hidden', String(turned));
+      backFace.setAttribute('aria-hidden', String(!turned));
+      flipper.setAttribute('aria-label', `${t('flip')}: ${(turned ? back : front).text}`);
+      if (dir === 'rev') listen.style.display = turned ? '' : 'none';
+      if (dir === 'rev' && turned && c.settings.autoSpeak) speak(word);
+      renderActions();
+    }
+
+    const rate = (result) => { grade('cards', round, item, result); advance('cards', round); };
+    const step = (by) => {
+      round.at = (round.at + by + round.items.length) % round.items.length;
+      show(cardsView(round));
+    };
+
+    function renderActions() {
+      actions.replaceChildren(...(turned && !item.result
+        ? [button(t('knewNot'), 'bad', () => rate('wrong')), button(t('knew'), 'good', () => rate('right'))]
+        : [button(t('flip'), 'main', flip)]));
+    }
+    renderActions();
+
+    let startX = null;
+    let swiped = false;
+    card.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; swiped = false; }, { passive: true });
+    card.addEventListener('touchend', (e) => {
+      const moved = e.changedTouches[0].clientX - startX;
+      if (Math.abs(moved) < 60) return;
+      swiped = true;
+      step(moved < 0 ? 1 : -1);
+    });
+
+    if (dir === 'fwd' && c.settings.autoSpeak) whenShown = () => speak(word);
+    return [scopeBar('cards', round), card, actions, h('div', { class: 'row even' },
+      button(t('previous'), 'glass', () => step(-1)), button(t('next'), 'glass', () => step(1)))];
+  }
+
+  /* ---------- Quiz ---------- */
+
+  function quizView(round) {
+    const item = round.items[round.at];
+    const c = course();
+    const options = Core.quizOptions(c.words, item.word);
+    if (options.length < 4) return [scopeBar('quiz', round), needWords()];
+    const forward = item.dir === 'fwd';
+    const timed = state.settings.quizTimer;
+    const result = h('div');
+    const timerBar = timed && h('div', { class: 'timer', role: 'img', 'aria-label': t('timer') }, h('i'));
+
+    const choices = options.map((option) => h('button', {
+      type: 'button', class: 'option', lang: forward ? null : c.lang, onclick: () => choose(option.word),
+    }, forward ? option.translation : option.word));
+
+    function choose(word) {
+      if (item.result) return;
+      clearTimeout(quizTimer);
+      const right = word === item.word;
+      choices.forEach((el, i) => {
+        el.disabled = true;
+        if (options[i].word === item.word) el.classList.add('right');
+        else if (options[i].word === word) el.classList.add('wrong');
+      });
+      if (timerBar) timerBar.remove();
+      grade('quiz', round, item, right ? 'right' : 'wrong');
+      const title = right ? t('right') : word === null ? t('timeUp') : t('wrong');
+      result.replaceChildren(feedback(right ? 'right' : 'wrong', title, item, () => advance('quiz', round)));
+      result.querySelector('[data-focus]').focus();
+      speak(item.word);
+    }
+
+    if (timed) whenShown = () => { quizTimer = setTimeout(() => choose(null), QUIZ_SECONDS * 1000); };
+    return [scopeBar('quiz', round), h('section', { class: 'panel' }, timerBar,
+      h('div', { class: 'tags' }, boxTag(item)),
+      h('p', { class: 'prompt', lang: forward ? c.lang : null }, forward ? item.word : translationOf(item.word)),
+      forward && speakButtons(item.word),
+      h('p', { class: 'note center' }, t('quizAsk')),
+      h('div', { class: 'options' }, choices), result)];
+  }
+
+  /* ---------- Dictation ---------- */
+
+  function dictationView(round) {
+    const item = round.items[round.at];
+    const c = course();
+    const result = h('div');
+    const meaning = h('p', { class: 'center note' });
+    const showMeaning = () => { meaning.textContent = translationOf(item.word); hintButton.disabled = true; };
+    const hintButton = button(t('hint'), 'plain', showMeaning);
+
+    const input = h('input', {
+      type: 'text', class: 'answer', lang: c.lang, 'aria-label': t('yourAnswer'), placeholder: t('yourAnswer'),
+      autocomplete: 'off', autocorrect: 'off', autocapitalize: 'none', spellcheck: 'false',
+      'data-focus': matchMedia('(pointer: fine)').matches,
+    });
+
+    const edit = (text, back = 0) => {
+      const start = Math.max(0, input.selectionStart - (input.selectionStart === input.selectionEnd ? back : 0));
+      input.setRangeText(text, start, input.selectionEnd, 'end');
+    };
+    // preventDefault on pointerdown keeps the focus where it is, so the phone keyboard stays closed.
+    const key = (label, action, props) => h('button', {
+      type: 'button', onpointerdown: (e) => e.preventDefault(), onclick: action, ...props,
+    }, label);
+    const keys = h('div', { class: 'keys' },
+      Core.helperKeys(c.lang, c.words).map((ch) => key(ch, () => edit(ch), { lang: c.lang })),
+      key(t('space'), () => edit(' '), { class: 'wide' }),
+      key(icon('back'), () => edit('', 1), { class: 'wide', 'aria-label': t('backspace') }));
+
+    function finish(kind, title, counted) {
+      grade('dictation', round, item, counted);
+      input.disabled = true;
+      keys.remove();
+      actions.remove();
+      showMeaning();
+      result.replaceChildren(feedback(kind, title, item, () => advance('dictation', round)));
+      result.querySelector('[data-focus]').focus();
+      speak(item.word);
+    }
+
+    function check(e) {
+      e.preventDefault();
+      if (item.result || !input.value.trim()) return;
+      const verdict = Core.checkAnswer(input.value, item.word);
+      if (verdict === 'exact') finish('right', t('right'), 'right');
+      else if (verdict === 'wrong') finish('wrong', t('wrong'), 'wrong');
+      else if (state.settings.almostIsWrong) finish('wrong', t('almostWrong'), 'wrong');
+      else finish('almost', t('almost'), 'almost');
+    }
+
+    const actions = h('div', { class: 'row even' },
+      button(t('reveal'), 'plain', () => finish('wrong', t('solution'), 'wrong')),
+      h('button', { type: 'submit', class: 'btn main' }, t('check')));
+
+    whenShown = () => (activeVoice() || !voicesSettled ? speak(item.word) : showMeaning());
+    return [scopeBar('dictation', round), h('form', { class: 'panel', onsubmit: check },
+      h('div', { class: 'tags' }, boxTag(item)), h('h2', { class: 'center' }, t('dictAsk')),
+      speakButtons(item.word), h('div', { class: 'row mid' }, hintButton), meaning, input, actions, keys, result)];
+  }
+
+  /* ---------- Pairs ---------- */
+
+  function pairsView() {
+    const c = course();
+    if (!pairs || pairs.found === pairs.words.length) {
+      const words = Core.pickPairs(c, { today: today(), count: 6 });
+      pairs = {
+        words, found: 0,
+        tiles: Core.shuffle(words.flatMap((w) => [
+          { word: w.word, text: w.word, isWord: true }, { word: w.word, text: w.translation, isWord: false },
+        ])),
+      };
+    }
+    const game = pairs;
+    if (game.words.length < 4) return [needWords()];
+    let picked = null;
+    let locked = false;
+    const count = h('span', { class: 'pill' });
+    const done = h('div');
+    const restartPairs = () => { pairs = null; show(pairsView()); };
+    const update = () => { count.textContent = t('pairsFound', { n: game.found, total: game.words.length }); };
+
+    const tiles = game.tiles.map((tile) => {
+      const el = h('button', {
+        type: 'button', lang: tile.isWord ? c.lang : null, disabled: tile.found,
+        class: `tile${tile.isWord ? ' word' : ''}${tile.found ? ' found' : ''}${/\S{11}/.test(tile.text) ? ' long' : ''}`, onclick: () => pick(tile, el),
+      }, tile.text);
+      return el;
+    });
+
+    function pick(tile, el) {
+      if (locked || tile.found) return;
+      if (tile.isWord) speak(tile.word);
+      if (!picked || picked.tile.isWord === tile.isWord) {
+        picked?.el.classList.remove('picked');
+        picked = picked?.tile === tile ? null : { tile, el };
+        picked?.el.classList.add('picked');
+        return;
+      }
+      const both = [picked.el, el];
+      const right = picked.tile.word === tile.word;
+      picked.el.classList.remove('picked');
+      Core.record(c, right ? 'right' : 'wrong', today(), POINTS.pair);
+      if (right) {
+        picked.tile.found = tile.found = true;
+        both.forEach((x) => { x.classList.add('found'); x.disabled = true; });
+        game.found++;
+        update();
+        if (game.found === game.words.length) {
+          Core.finishRound(c, today());
+          done.replaceChildren(h('section', { class: 'panel center' }, h('h2', null, t('pairsDone')),
+            button(t('newGrid'), 'main', restartPairs, { 'data-focus': true })));
+          done.querySelector('[data-focus]').focus();
+        }
+      } else {
+        locked = true;
+        both.forEach((x) => x.classList.add('shake'));
+        setTimeout(() => { locked = false; both.forEach((x) => x.classList.remove('shake')); }, 650);
+      }
+      picked = null;
+      tone(right ? 'right' : 'wrong');
+      save();
+      renderHeader();
+    }
+
+    update();
+    return [h('div', { class: 'bar' }, count, h('span', { class: 'count' }), button(t('newGrid'), 'glass', restartPairs)),
+      h('div', { class: 'tiles' }, tiles), done];
+  }
+
+  /* ---------- Dictionary ---------- */
+
+  const dictionary = { query: '', filter: 'any', sort: 'alpha' };
+  const PAGE = 100;
+
+  function dictionaryView() {
+    const c = course();
+    let limit = PAGE;
+    const list = h('ul', { class: 'words' });
+    const count = h('p', { class: 'note', role: 'status' });
+    const more = button(t('showMore'), 'plain', () => { limit += PAGE; update(); });
+
+    const meter = (word, dir) => {
+      const n = Core.boxOf(c, word, dir);
+      const label = t('dirBox', { dir: dirLabel(dir), n });
+      return h('div', { class: `meter${n === Core.MAX_BOX ? ' full' : ''}`, role: 'img', 'aria-label': label, title: label },
+        Array.from({ length: Core.MAX_BOX }, (_, i) => h('i', { class: i < n ? 'on' : null })));
+    };
+
+    function rowFor(entry) {
+      const { word } = entry;
+      const row = h('li');
+      const tool = (name, label, action) => h('button', { type: 'button', class: 'tool', title: label, 'aria-label': `${label}: ${word}`, onclick: action }, icon(name));
+      const display = () => row.replaceChildren(
+        h('div', { class: 'text' }, h('b', { lang: c.lang }, word), h('span', null, entry.translation)),
+        h('div', { class: 'meters' }, Core.DIRS.map((dir) => meter(word, dir))),
+        tool('speak', t('listen'), () => listenTo(word)),
+        tool('dictation', t('edit'), editRow),
+        tool('trash', t('del'), askDelete));
+      function editRow() {
+        const input = h('input', { type: 'text', value: entry.translation, 'aria-label': t('edit') });
+        row.replaceChildren(h('b', { lang: c.lang }, word), h('form', {
+          onsubmit: (e) => {
+            e.preventDefault();
+            if (input.value.trim()) entry.translation = input.value.trim();
+            save();
+            display();
+          },
+        }, input, h('button', { type: 'submit', class: 'btn main' }, t('save')), button(t('cancel'), 'plain', display)));
+        input.focus();
+      }
+      function askDelete() {
+        const no = button(t('cancel'), 'plain', display);
+        row.replaceChildren(h('div', { class: 'text' }, h('b', { lang: c.lang }, word), t('delSure')), no,
+          button(t('del'), 'bad', () => { Core.deleteWord(c, word); save(); renderHeader(); update(); pairs = null; }));
+        no.focus();
+      }
+      display();
+      return row;
+    }
+
+    function update() {
+      const found = Core.searchWords(c, { ...dictionary, lang: c.lang });
+      count.textContent = t('found', { n: found.length });
+      list.replaceChildren(...found.slice(0, limit).map(rowFor));
+      more.style.display = found.length > limit ? '' : 'none';
+    }
+    const set = (key) => (value) => { dictionary[key] = value; limit = PAGE; update(); };
+
+    update();
+    return [h('section', { class: 'panel' },
+      h('input', {
+        type: 'search', value: dictionary.query, placeholder: t('search'), 'aria-label': t('search'),
+        oninput: (e) => set('query')(e.target.value),
+      }),
+      h('div', { class: 'fields' },
+        field(t('filter'), select([['any', t('filterAny')], ['new', t('filterNew')],
+          ...[1, 2, 3, 4, 5].map((n) => [String(n), t('box', { n })]), ['learned', t('filterLearned')]], dictionary.filter, set('filter'))),
+        field(t('sort'), select([['alpha', t('sortAlpha')], ['box', t('sortBox')]], dictionary.sort, set('sort')))),
+      count, h('p', { class: 'note' }, t('legend', { fwd: dirLabel('fwd'), rev: dirLabel('rev') })), list, more)];
+  }
+
+  /* ---------- Progress ---------- */
+
+  function progressView() {
+    const c = course();
+    const due = Core.dueSummary(c, today(), state.settings.newPerDay);
+    const stat = (label, value, detail) => h('div', { class: 'stat' }, h('span', null, label), h('b', null, String(value)), detail && h('small', null, detail));
+
+    const boxChart = (dir) => {
+      const counts = Core.boxCounts(c, dir);
+      const max = Math.max(1, ...counts);
+      return h('div', null, h('h3', null, dirLabel(dir)), counts.map((n, i) => {
+        const label = i ? t('box', { n: i }) : t('boxNew');
+        const bar = h('i');
+        bar.style.width = `${(n / max) * 80}%`;
+        return h('div', { class: 'hbar', title: `${label}: ${n}` }, h('span', null, label), h('div', null, bar, String(n)));
+      }));
+    };
+
+    const week = Core.lastDays(c, today(), 7);
+    const top = Math.max(1, ...week.flatMap((d) => [d.right, d.wrong]));
+    const column = (n, cls) => {
+      const bar = h('i', { class: cls });
+      bar.style.height = `${(n / top) * 100}px`;
+      return h('span', null, n ? String(n) : '', bar);
+    };
+    const dayName = new Intl.DateTimeFormat(state.settings.uiLang, { weekday: 'short', timeZone: 'UTC' });
+
+    return [h('section', { class: 'panel' }, h('div', { class: 'stats' },
+      stat(t('statLearned'), Core.learnedCount(c), `/ ${c.words.length}`),
+      stat(t('statDue'), due.reviews + due.fresh, t('statDueDetail', due)),
+      stat(t('statTomorrow'), due.tomorrow),
+      stat(t('statStreak'), Core.streak(c, today())),
+      stat(t('statPoints'), Core.points(c)))),
+    h('section', { class: 'panel' }, h('h2', null, t('boxesTitle')), h('div', { class: 'charts' }, Core.DIRS.map(boxChart))),
+    h('section', { class: 'panel' }, h('h2', null, t('weekTitle')),
+      h('div', { class: 'legend' }, h('span', null, h('i', { class: 's1' }), t('legendRight')), h('span', null, h('i', { class: 's2' }), t('legendWrong'))),
+      h('div', { class: 'week' }, week.map((d) => {
+        const name = dayName.format(new Date(`${d.day}T00:00:00Z`));
+        const label = t('weekDay', { day: name, right: d.right, wrong: d.wrong });
+        return h('div', { class: 'day', role: 'img', 'aria-label': label, title: label },
+          h('div', { class: 'cols' }, column(d.right, 's1'), column(d.wrong, 's2')), name);
+      })))];
+  }
+
+  /* ---------- Manage ---------- */
+
+  const LANGUAGES = ['fr-FR', 'es-ES', 'it-IT', 'de-DE', 'en-GB', 'pt-PT', 'nl-NL', 'sv-SE', 'pl-PL', 'tr-TR', 'el-GR'];
+  const THEME_FOR = { fr: 'indigo', it: 'green', es: 'crimson', de: 'amber', pt: 'green', tr: 'crimson' };
+  const SAMPLES = { el: 'Καλημέρα! Τι κάνεις σήμερα;', fr: 'Bonjour ! Comment allez-vous ?' };
+  const themeOptions = () => Core.THEMES.map((name) => [name, t(`theme${name[0].toUpperCase()}${name.slice(1)}`)]);
+  const langName = (code) => new Intl.DisplayNames([state.settings.uiLang], { type: 'language' }).of(code.split('-')[0]);
+
+  function voicePicker() {
+    const ranked = courseVoices();
+    const options = ranked.length
+      ? [['', t('voiceAuto')], ...ranked.map((v) => [v.name, v.name])] : [['', t('voiceNone')]];
+    const chosen = ranked.some((v) => v.name === course().settings.voice) ? course().settings.voice : '';
+    return select(options, chosen, (v) => { course().settings.voice = v; save(); }, { id: 'voice', disabled: !ranked.length });
+  }
+
+  function filePicker(label, onText) {
+    const input = h('input', {
+      type: 'file', accept: '.json,application/json,text/plain', class: 'sr', tabindex: -1, 'aria-hidden': 'true',
+      onchange: async () => {
+        const [file] = input.files;
+        input.value = '';
+        if (file) onText(await file.text());
+      },
+    });
+    return h('div', null, button(label, 'main', () => input.click()), input);
+  }
+
+  function importSection() {
+    const status = h('p', { role: 'status' });
+    const area = h('textarea', { 'aria-label': t('importPaste'), placeholder: '[{"word": "...", "translation": "..."}]' });
+    const run = (text) => {
+      try {
+        const { words, skipped } = Core.parseVocab(text);
+        const result = Core.mergeVocab(course().words, words);
+        course().words = result.words;
+        resetRounds();
+        save();
+        renderHeader();
+        area.value = '';
+        status.textContent = t('importDone', result) + (skipped ? `. ${t('importSkipped', { n: skipped })}` : '');
+      } catch (error) {
+        status.textContent = errorText(error);
+      }
+    };
+    return h('section', { class: 'panel' }, h('h2', null, t('importTitle', { course: course().name })),
+      h('p', { class: 'note' }, t('importText')), filePicker(t('importFile'), run),
+      field(t('importPaste'), area), h('div', null, button(t('importButton'), 'plain', () => run(area.value))), status);
+  }
+
+  function speechSection() {
+    const c = course();
+    const slider = (key, min, max) => {
+      const value = h('span', null, `${c.settings[key].toFixed(1)}x`);
+      return h('label', { class: 'field' }, h('span', null, t(key), ' ', value), h('input', {
+        type: 'range', min, max, step: 0.1, value: c.settings[key],
+        oninput: (e) => { c.settings[key] = Number(e.target.value); value.textContent = `${c.settings[key].toFixed(1)}x`; save(); },
+      }));
+    };
+    const sample = SAMPLES[c.lang.split('-')[0]] ?? c.words[0]?.word;
+    return h('section', { class: 'panel' }, h('h2', null, t('speechTitle', { course: c.name })),
+      field(t('voice'), voicePicker()),
+      h('div', { class: 'fields' }, slider('rate', 0.5, 1.5), slider('slowRate', 0.3, 1)),
+      checkbox(t('autoSpeak'), c.settings.autoSpeak, (v) => { c.settings.autoSpeak = v; save(); }),
+      sample && h('div', { class: 'row' }, button([icon('speak'), t('test')], 'plain', () => listenTo(sample)),
+        button([icon('speak'), t('slow')], 'plain', () => listenTo(sample, true))));
+  }
+
+  function learningSection() {
+    const s = state.settings;
+    const number = (key, min, max) => field(t(key), h('input', {
+      type: 'number', min, max, value: s[key], inputmode: 'numeric',
+      onchange: (e) => {
+        const n = Math.round(Number(e.target.value));
+        if (e.target.value !== '' && Number.isFinite(n)) s[key] = Math.min(max, Math.max(min, n));
+        e.target.value = s[key];
+        resetRounds();
+        save();
+      },
+    }));
+    const flag = (key) => checkbox(t(key), s[key], (v) => { s[key] = v; save(); });
+    return h('section', { class: 'panel' }, h('h2', null, t('learningTitle')),
+      h('div', { class: 'fields' }, number('roundSize', 5, 200), number('newPerDay', 0, 500)),
+      flag('almostIsWrong'), flag('quizTimer'));
+  }
+
+  function uiSection() {
+    const s = state.settings;
+    return h('section', { class: 'panel' }, h('h2', null, t('uiTitle')),
+      field(t('uiLang'), select([['en', 'English'], ['de', 'Deutsch']], s.uiLang, (v) => { s.uiLang = v; save(); renderAll(); })),
+      checkbox(t('sound'), s.sound, (v) => { s.sound = v; save(); renderHeader(); }));
+  }
+
+  function courseSection() {
+    const c = course();
+    const name = h('input', { type: 'text', value: c.name });
+    const transLang = h('input', { type: 'text', value: c.transLang });
+    const theme = select(themeOptions(), c.theme, () => {});
+    return h('section', { class: 'panel' }, h('h2', null, t('coursesTitle')),
+      h('form', {
+        class: 'panel-form fields', onsubmit: (e) => {
+          e.preventDefault();
+          c.name = name.value.trim() || c.name;
+          c.transLang = transLang.value.trim() || c.transLang;
+          c.theme = theme.value;
+          save();
+          renderAll();
+          toast(t('saved'));
+        },
+      }, field(t('courseName'), name), field(t('transLang'), transLang), field(t('theme'), theme),
+      h('div', { class: 'row', style: 'align-items: end' }, h('button', { type: 'submit', class: 'btn main' }, t('save')))),
+      state.courses.length > 1 && h('div', null, confirmButton(t('deleteCourse', { course: c.name }), t('deleteCourseSure', { course: c.name }), 'plain', () => {
+        Core.deleteCourse(state, c.id);
+        resetRounds();
+        save();
+        renderAll();
+      })));
+  }
+
+  function addSection() {
+    const status = h('p', { role: 'status' });
+    const name = h('input', { type: 'text' });
+    const code = h('input', { type: 'text', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    const codeField = field(t('langCode'), code);
+    const transLang = h('input', { type: 'text', value: t(state.settings.uiLang === 'de' ? 'german' : 'english') });
+    const theme = select(themeOptions(), 'blue', () => {});
+    const preset = (value) => {
+      const other = value === 'other';
+      codeField.style.display = other ? '' : 'none';
+      code.value = other ? '' : value;
+      name.value = other ? '' : langName(value);
+      theme.value = THEME_FOR[value.split('-')[0]] ?? 'blue';
+    };
+    const picker = select([...LANGUAGES.map((l) => [l, langName(l)]), ['other', t('otherLang')]], LANGUAGES[0], preset);
+    preset(LANGUAGES[0]);
+    return h('section', { class: 'panel' }, h('h2', null, t('addTitle')), h('form', {
+      class: 'fields', onsubmit: (e) => {
+        e.preventDefault();
+        try {
+          const added = Core.addCourse(state, { name: name.value, lang: code.value, transLang: transLang.value, theme: theme.value });
+          resetRounds();
+          save();
+          renderAll();
+          window.scrollTo(0, 0);
+          toast(t('added', { course: added.name }));
+        } catch (error) {
+          status.textContent = errorText(error);
+        }
+      },
+    }, field(t('language'), picker), codeField, field(t('courseName'), name), field(t('transLang'), transLang), field(t('theme'), theme),
+    h('div', { class: 'row', style: 'align-items: end' }, h('button', { type: 'submit', class: 'btn main' }, t('add')))), status);
+  }
+
+  function backupSection() {
+    const status = h('div', { role: 'status' });
+    const download = () => {
+      const url = URL.createObjectURL(new Blob([Core.makeBackup(state, new Date())], { type: 'application/json' }));
+      const link = h('a', { href: url, download: `vocab-backup-${today()}.json` });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+    const offerRestore = (text) => {
+      let restored;
+      try {
+        restored = Core.readBackup(text);
+      } catch (error) {
+        status.replaceChildren(errorText(error));
+        return;
+      }
+      const courses = restored.courses.map((c) => `${c.name}: ${c.words.length}`).join(', ');
+      status.replaceChildren(h('div', { class: 'feedback almost' }, t('restoreSure', { courses }), h('div', { class: 'row' },
+        button(t('cancel'), 'plain', () => status.replaceChildren()),
+        button(t('restoreYes'), 'bad', () => {
+          state = restored;
+          problems.storageBroken = false;
+          resetRounds();
+          save();
+          renderAll();
+          toast(t('restored'));
+        }))));
+    };
+    return h('section', { class: 'panel' }, h('h2', null, t('backupTitle')), h('p', { class: 'note' }, t('backupText')),
+      h('div', { class: 'row' }, button(t('backupExport'), 'main', download), filePicker(t('backupRestore'), offerRestore)), status);
+  }
+
+  const manageView = () => [importSection(), speechSection(), learningSection(), courseSection(), addSection(), uiSection(), backupSection()];
+
+  /* ---------- Start ---------- */
+
+  const VIEWS = {
+    cards: cardsView, quiz: quizView, dictation: dictationView,
+    pairs: pairsView, dictionary: dictionaryView, progress: progressView, manage: manageView,
+  };
+
+  function renderView() {
+    if (tab !== 'manage' && !course().words.length) { show(emptyCourse()); return; }
+    if (!scopes[tab]) { show(VIEWS[tab]()); return; }
+    const round = resumeRound(tab);
+    show(round.items.length ? VIEWS[tab](round) : nothingDue(tab));
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderNav();
+    renderBanners();
+    renderView();
+  }
+
+  // A second open tab of the app must not overwrite newer progress with its older copy.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY || e.newValue === null) return;
+    state = loadState();
+    resetRounds();
+    renderAll();
+  });
+
+  save();
+  startSpeech();
+  renderAll();
+})();
+</script>
+</body>
+</html>
