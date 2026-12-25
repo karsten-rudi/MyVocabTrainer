@@ -667,6 +667,58 @@ const Core = (() => {
       .map(({ voice }) => voice);
   }
 
+  /* ---------- Speech queue ---------- */
+
+  // Speaks one utterance at a time and works around browser quirks:
+  // - No browser speaks before the first tap, and on iPhones such an attempt jams the queue.
+  // - iPhones ignore the first speak() unless it is called directly inside a tap, never from a timer.
+  // - speak() right after cancel() can be swallowed: iPhones get a repeat, other browsers a delay.
+  function createSpeaker({ synth, apple, now, later, clear }) {
+    const DELAY = 80;
+    const START_LIMIT = 1200;
+    let unlocked = false;
+    let cancelledAt = -Infinity;
+    let timer;
+    let current; // Kept referenced: Chrome drops events of garbage-collected utterances.
+
+    function stop() {
+      clear(timer);
+      if (!synth.speaking && !synth.pending) return;
+      cancelledAt = now();
+      synth.cancel();
+    }
+
+    function speakDirectly(makeUtterance, repeat) {
+      const utterance = makeUtterance();
+      let started = false;
+      utterance.onstart = () => { started = true; };
+      current = utterance;
+      if (synth.paused) synth.resume();
+      synth.speak(utterance);
+      if (!repeat) return;
+      timer = later(() => {
+        if (started) return;
+        stop();
+        timer = later(() => speakDirectly(makeUtterance, false), DELAY);
+      }, START_LIMIT);
+    }
+
+    // Takes a factory, because an utterance object cannot be spoken a second time.
+    function speak(makeUtterance) {
+      if (!unlocked) return;
+      stop();
+      if (apple) {
+        speakDirectly(makeUtterance, true);
+        return;
+      }
+      current = makeUtterance();
+      if (now() - cancelledAt < DELAY) timer = later(() => synth.speak(current), DELAY);
+      else synth.speak(current);
+    }
+
+    return { speak, stop, unlock: () => { unlocked = true; } };
+  }
+
   /* ---------- Interface texts ---------- */
 
   const TEXTS = {
@@ -723,6 +775,7 @@ const Core = (() => {
       hintAndroid: 'Android: Settings - Google Text-to-speech - Install voice data - choose the language.',
       hintIos: 'iPhone/iPad: Settings - Accessibility - Spoken Content - Voices - choose the language.',
       hintWindows: 'Windows: Settings - Time & language - Speech - Add voices. Microsoft Edge has the best voices (online).',
+      silentMode: 'iPhone/iPad: no sound? Turn off silent mode and turn up the volume while a word is spoken.',
       speechFailed: 'The voice could not be played. Online voices need an internet connection.',
       storageOff: 'This browser does not save data for this page. Progress is lost when you close it - export a backup or open the file in another browser.',
       storageBroken: 'The saved data was damaged. The app started with the Greek word list; restore a backup if you have one.',
@@ -784,6 +837,7 @@ const Core = (() => {
       hintAndroid: 'Android: Einstellungen - Google Sprachausgabe - Sprachdaten installieren - Sprache wählen.',
       hintIos: 'iPhone/iPad: Einstellungen - Bedienungshilfen - Gesprochene Inhalte - Stimmen - Sprache wählen.',
       hintWindows: 'Windows: Einstellungen - Zeit und Sprache - Spracherkennung - Stimmen hinzufügen. Microsoft Edge hat die besten Stimmen (online).',
+      silentMode: 'iPhone/iPad: Kein Ton? Schalte den Lautlos-Modus aus und stelle lauter, während ein Wort gesprochen wird.',
       speechFailed: 'Die Stimme konnte nicht abgespielt werden. Online-Stimmen brauchen Internet.',
       storageOff: 'Dieser Browser speichert für diese Seite keine Daten. Beim Schließen geht der Fortschritt verloren - exportiere eine Sicherung oder öffne die Datei in einem anderen Browser.',
       storageBroken: 'Die gespeicherten Daten waren beschädigt. Die App startet mit der griechischen Wortliste; stelle eine Sicherung wieder her, falls vorhanden.',
@@ -799,7 +853,7 @@ const Core = (() => {
 
   return {
     THEMES, TEXTS, translate, pickUiLang, defaultState, cleanState, addCourse, deleteCourse, deleteWord,
-    makeBackup, readBackup, rankVoices,
+    makeBackup, readBackup, rankVoices, createSpeaker,
     fold, checkAnswer, meanings, shareMeaning, parseVocab, mergeVocab, helperKeys,
     DIRS, MAX_BOX, dayKey, addDays, nextCard, boxOf, isLearned, learnedCount, boxCounts,
     record, answer, finishRound, points, streak, lastDays,
@@ -966,9 +1020,14 @@ const Core = (() => {
   const synth = window.speechSynthesis;
   let voices = [];
   let voicesSettled = !synth;
-  let utterance; // Kept referenced: Chrome drops events of garbage-collected utterances.
-  let speakTimer;
-  let cancelledAt = -Infinity;
+  // Every browser on iPhone and iPad runs on Apple's engine and reports this vendor.
+  const apple = navigator.vendor.startsWith('Apple');
+  const speaker = synth && Core.createSpeaker({
+    synth, apple,
+    now: () => performance.now(),
+    later: (fn, ms) => setTimeout(fn, ms),
+    clear: (timer) => clearTimeout(timer),
+  });
 
   const courseVoices = () => Core.rankVoices(voices, course().lang);
   const activeVoice = () => {
@@ -988,6 +1047,8 @@ const Core = (() => {
 
   function startSpeech() {
     if (!synth) return;
+    // Capture phase: runs before the tapped button's own handler wants to speak.
+    for (const type of ['click', 'keydown']) document.addEventListener(type, speaker.unlock, { capture: true });
     synth.addEventListener?.('voiceschanged', refreshVoices);
     refreshVoices();
     // Some browsers never fire voiceschanged, so the list is polled for a moment as well.
@@ -995,28 +1056,23 @@ const Core = (() => {
     setTimeout(() => { voicesSettled = true; renderBanners(); }, 3100);
   }
 
-  function stopSpeech() {
-    clearTimeout(speakTimer);
-    if (!synth?.speaking && !synth?.pending) return;
-    cancelledAt = performance.now();
-    synth.cancel();
-  }
+  const stopSpeech = () => speaker?.stop();
 
   function speak(text, slow = false) {
     const voice = activeVoice();
     // Without a matching voice browsers read the word with an English one, which teaches it wrong.
     if (!voice) return;
-    utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang.replace(/_/g, '-');
-    utterance.rate = slow ? course().settings.slowRate : course().settings.rate;
-    utterance.onerror = (e) => {
-      if (!['canceled', 'interrupted', 'not-allowed'].includes(e.error)) toast(t('speechFailed'));
-    };
-    stopSpeech();
-    // Chrome swallows an utterance queued right after cancel(); iOS needs the direct call.
-    if (performance.now() - cancelledAt < 80) speakTimer = setTimeout(() => synth.speak(utterance), 80);
-    else synth.speak(utterance);
+    const { rate, slowRate } = course().settings;
+    speaker.speak(() => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = voice;
+      utterance.lang = voice.lang.replace(/_/g, '-');
+      utterance.rate = slow ? slowRate : rate;
+      utterance.onerror = (e) => {
+        if (!['canceled', 'interrupted', 'not-allowed'].includes(e.error)) toast(t('speechFailed'));
+      };
+      return utterance;
+    });
   }
 
   // For explicit taps: automatic speech stays silent without a voice, the banner explains why.
@@ -1653,7 +1709,8 @@ const Core = (() => {
       h('div', { class: 'fields' }, slider('rate', 0.5, 1.5), slider('slowRate', 0.3, 1)),
       checkbox(t('autoSpeak'), c.settings.autoSpeak, (v) => { c.settings.autoSpeak = v; save(); }),
       sample && h('div', { class: 'row' }, button([icon('speak'), t('test')], 'plain', () => listenTo(sample)),
-        button([icon('speak'), t('slow')], 'plain', () => listenTo(sample, true))));
+        button([icon('speak'), t('slow')], 'plain', () => listenTo(sample, true))),
+      apple && h('p', { class: 'note' }, t('silentMode')));
   }
 
   function learningSection() {

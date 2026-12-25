@@ -59,13 +59,16 @@ for web hosting, which adds what a phone needs to install it and use it offline.
 - **Voice names are matched by fragments, in Latin and localized spelling.** The readium/speech list
   has "Microsoft Athina Online", while Edge on Windows reports "Microsoft Αθηνά Online".
 - **Voices are polled for three seconds** in addition to `voiceschanged`, which not every browser fires.
-- **Speech restarts are delayed 80 ms after a cancel**, because Chrome can swallow the next utterance;
-  otherwise `speak()` is called directly, since iOS requires it inside the tap.
+- **Speech goes through `Core.createSpeaker`**, which holds the browser workarounds and is tested against a
+  simulated iPhone engine. Nothing is spoken before the first tap, because on iPhones such an attempt jams
+  the queue. Apple browsers get `speak()` directly inside the tap and one repeat if it does not start;
+  others get an 80 ms delay after a cancel, because Chrome can swallow the next utterance.
 - **User data is only inserted as text nodes**, never as HTML, so an imported list cannot inject code.
 - **Rejected:** web fonts and CDNs (offline use), cloud speech with API keys, sync server, npm packages.
 
 ## Environment limits
 
+- Silent mode on an iPhone can mute speech. A web page cannot detect that, so the speech settings mention it.
 - Storage for local files is up to the browser. If writing fails, the app shows a permanent warning.
 - iOS does not run scripts in the file preview, which is why the web version exists.
 - Safari can delete website data after 7 days of Safari use without a visit. Installed apps count their
