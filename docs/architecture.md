@@ -9,12 +9,12 @@ for web hosting, which adds what a phone needs to install it and use it offline.
 | Part | Responsibility |
 |---|---|
 | `src/template.html`, `<style>` | Layout and themes. Each course theme only overrides `--bg1`, `--bg2`, `--accent`, `--glow`. |
-| `src/template.html`, `<script id="core">` | `Core`: all rules as functions without DOM or storage (comparison, import, Leitner, rounds, statistics, state cleaning, backup, voice ranking, interface texts). |
+| `src/template.html`, `<script id="core">` | `Core`: all rules as functions without DOM or storage (comparison, import, Leitner, rounds, statistics, state cleaning, backup, voice ranking, speech queue, interface texts). The speech engine and the clock are passed in. |
 | `src/template.html`, `<script id="app">` | Rendering, `localStorage`, speech, sound. Contains no learning rules. |
 | `src/template.html`, `<script id="seed">` | Placeholder for the Greek list. |
 | `src/hosted/` | Only for `site/`: extra head tags, manifest, icons (rendered from `icon.svg`) and service worker. |
 | `data/greek.json` | Cleaned seed list. `data/greek.duolingo-export.json` is the untouched original. |
-| `test/*.test.mjs` | `node --test`. `load-core.mjs` extracts the script blocks from the built file, so the tests run what ships. |
+| `test/*.test.mjs` | `node --test`. `load-core.mjs` extracts the script blocks from the built file, so the tests run what ships. `site.test.mjs` checks `site/`, `speech.test.mjs` the speech queue. |
 
 `MyVocabTrainer.html` is committed because it is the deliverable. Never edit it by hand.
 
@@ -43,6 +43,9 @@ for web hosting, which adds what a phone needs to install it and use it offline.
 
 ## Hosting and deployment
 
+- Address: https://karsten-rudi.github.io/MyVocabTrainer/. The repository is public because GitHub Pages
+  requires that on the free plan. Commits use the GitHub no-reply address; after a fresh clone, set it
+  again with `git config user.email`.
 - `.github/workflows/pages.yml` runs the tests, builds `site/` and publishes it to GitHub Pages on every
   push to `main`. `site/` is generated and not committed.
 - `sw.js` stores all files under a version derived from their content and answers from that copy. A new
@@ -60,11 +63,16 @@ for web hosting, which adds what a phone needs to install it and use it offline.
   has "Microsoft Athina Online", while Edge on Windows reports "Microsoft Αθηνά Online".
 - **Voices are polled for three seconds** in addition to `voiceschanged`, which not every browser fires.
 - **Speech goes through `Core.createSpeaker`**, which holds the browser workarounds and is tested against a
-  simulated iPhone engine. Nothing is spoken before the first tap, because on iPhones such an attempt jams
-  the queue. Apple browsers get `speak()` directly inside the tap and one repeat if it does not start;
-  others get an 80 ms delay after a cancel, because Chrome can swallow the next utterance.
+  simulated iPhone engine. Nothing is spoken before the first tap, because on iPhones such an attempt can
+  jam the queue. Apple browsers (recognized by `navigator.vendor`) get `speak()` directly inside the tap and
+  one repeat if it does not start within 1.2 seconds; others get an 80 ms delay after a cancel, because Chrome can swallow the next utterance.
+- **Silent mode is not overridden.** Safari's `navigator.audioSession` could make the sound effects ignore it,
+  while its effect on speech is unclear.
+- **Cards and quiz mix both directions by default**, because each direction has its own due dates and a fixed
+  direction would hide half of the due words.
 - **User data is only inserted as text nodes**, never as HTML, so an imported list cannot inject code.
-- **Rejected:** web fonts and CDNs (offline use), cloud speech with API keys, sync server, npm packages.
+- **Rejected:** web fonts and CDNs (offline use), cloud speech with API keys, sync server, npm packages,
+  hosting on the NAS (GitHub Pages needs no maintenance).
 
 ## Environment limits
 
